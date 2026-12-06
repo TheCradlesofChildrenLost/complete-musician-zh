@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="《全面音乐家（第 5 版）》全本中文交互式乐理学习站：35 单元教材正文、1,006 幅高清谱例、251 段 Web Audio 示范、35 个乐理实验室、501 条大陆音乐学院标准术语库与蓝牙 MIDI 键盘联动。" />
+  <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <title>全面音乐家（第 5 版）· 中文交互式乐理学习站</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- Top Navigation Header -->
+  <header class="top-bar">
+    <div class="top-left">
+      <button id="btn-sidebar-toggle" class="icon-btn" title="展开/收起目录 (S)" aria-label="展开或收起目录">☰</button>
+      <div class="brand" id="brand-home" role="button" tabindex="0">
+        <span class="brand-clef">𝄞</span>
+        <div class="brand-text">
+          <div class="brand-title">全面音乐家 <span class="brand-ver">5e 全本中文版</span></div>
+          <div class="brand-sub">The Complete Musician · 中国大陆音乐学院标准译本</div>
+        </div>
+      </div>
+    </div>
+
+    <nav class="top-tabs" aria-label="主视图切换">
+      <button class="top-tab active" data-view="reader">📖 教材正文</button>
+      <button class="top-tab" data-view="labs">🎛 交互实验室 <span class="tab-count">35</span></button>
+      <button class="top-tab" data-view="glossary">📚 标准术语表 <span class="tab-count">501</span></button>
+    </nav>
+
+    <div class="top-right">
+      <div class="global-search-wrap" id="global-search-wrap">
+        <span class="search-icon" aria-hidden="true">⌕</span>
+        <input type="search" id="global-search" placeholder="检索章节、术语、谱例..." autocomplete="off" />
+        <kbd class="search-kbd" aria-hidden="true">/</kbd>
+        <div id="search-dropdown" class="search-dropdown hidden" role="listbox"></div>
+      </div>
+      <button id="btn-mobile-search" class="icon-btn mobile-only" title="全文与术语检索 (/)" aria-label="搜索">🔍</button>
+      <button id="btn-reader-settings" class="icon-btn settings-btn" title="阅读排版、护眼主题与音频倍速设置" aria-label="阅读设置">Aa</button>
+      <button id="btn-midi-open" class="btn-midi-trigger" title="连接蓝牙 MIDI / USB MIDI 键盘">📡 <span class="btn-label">蓝牙 MIDI</span></button>
+      <button id="btn-piano-toggle" class="btn-piano-trigger" title="呼出/收起 Web Audio 仿真钢琴键盘 (P)">🎹 <span class="btn-label">钢琴</span></button>
+    </div>
+  </header>
+
+  <!-- Chapter Reading Progress Bar -->
+  <div class="reading-progress-track" aria-hidden="true">
+    <div id="reading-progress-fill" class="reading-progress-fill"></div>
+  </div>
+
+  <!-- Reading & Audio Settings Popover (Aa) -->
+  <div id="settings-popover" class="settings-popover hidden" role="dialog" aria-label="阅读与听觉设置">
+    <div class="settings-head">
+      <strong>阅读与听觉偏好</strong>
+      <button id="btn-settings-close" class="popover-close" aria-label="关闭设置">✕</button>
+    </div>
+
+    <div class="settings-group">
+      <div class="settings-label">护眼主题</div>
+      <div class="seg-control" id="seg-theme">
+        <button class="seg-btn" data-val="light">☀ 象牙纸</button>
+        <button class="seg-btn" data-val="sepia">📜 暖羊皮</button>
+        <button class="seg-btn" data-val="dark">🌙 夜间</button>
+      </div>
+    </div>
+
+    <div class="settings-group">
+      <div class="settings-label">正文字号 <span id="lbl-font-size" class="settings-val">16.5px</span></div>
+      <div class="seg-control" id="seg-font-size">
+        <button class="seg-btn" data-val="sm">偏小</button>
+        <button class="seg-btn" data-val="md">标准</button>
+        <button class="seg-btn" data-val="lg">偏大</button>
+        <button class="seg-btn" data-val="xl">特大</button>
+      </div>
+    </div>
+
+    <div class="settings-group">
+      <div class="settings-label">版面宽度</div>
+      <div class="seg-control" id="seg-width">
+        <button class="seg-btn" data-val="normal">精读窄版</button>
+        <button class="seg-btn" data-val="wide">宽屏看谱</button>
+      </div>
+    </div>
+
+    <div class="settings-group">
+      <div class="settings-label">示范音频倍速</div>
+      <div class="seg-control" id="seg-audio-rate">
+        <button class="seg-btn" data-val="0.75">0.75× 慢听</button>
+        <button class="seg-btn" data-val="1">1.0× 原速</button>
+        <button class="seg-btn" data-val="1.25">1.25× 快听</button>
+      </div>
+    </div>
+
+    <div class="settings-group">
+      <div class="settings-label">示范音量 <span id="lbl-volume" class="settings-val">72%</span></div>
+      <input type="range" id="range-volume" min="0" max="100" value="72" class="settings-slider" />
+    </div>
+
+    <div class="settings-switches">
+      <label class="settings-switch">
+        <input type="checkbox" id="chk-dim-scores" checked />
+        <span>夜间模式柔化乐谱底色（防刺眼）</span>
+      </label>
+      <label class="settings-switch">
+        <input type="checkbox" id="chk-focus-mode" />
+        <span>专注模式（收起目录并简化界面）</span>
+      </label>
+    </div>
+
+    <div class="settings-foot">
+      <button id="btn-open-shortcuts" class="lab-btn ghost" style="width:100%;">⌨ 查看全部键盘快捷键（?）</button>
+    </div>
+  </div>
+
+  <!-- Mobile Sidebar Backdrop -->
+  <div id="sidebar-backdrop" class="sidebar-backdrop hidden"></div>
+
+  <!-- Main Shell -->
+  <div class="app-shell">
+    <!-- Left Sidebar -->
+    <aside id="sidebar" class="sidebar" aria-label="课程导航与笔记">
+      <div class="sidebar-top-sticky">
+        <div class="sidebar-head">
+          <span class="sidebar-label">全书课程导航</span>
+          <span id="progress-badge" class="progress-badge">0/37 已读</span>
+        </div>
+        <div class="sidebar-progress-bar">
+          <div id="sidebar-progress-fill" class="sidebar-progress-fill"></div>
+        </div>
+        <div class="sidebar-mode-tabs">
+          <button class="sb-tab active" data-sb="toc">📑 章节目录</button>
+          <button class="sb-tab" data-sb="study">🔖 书签与笔记 <span id="sb-study-count" class="sb-count">0</span></button>
+        </div>
+        <div id="sidebar-filter-wrap" class="sidebar-filter-wrap">
+          <input type="search" id="sidebar-filter" placeholder="快速过滤章节或主题（如：终止、对位、集合）..." autocomplete="off" />
+        </div>
+      </div>
+
+      <div id="sidebar-nav" class="sidebar-nav"></div>
+      <div id="sidebar-study" class="sidebar-study hidden"></div>
+    </aside>
+
+    <!-- Main Content Viewport -->
+    <main id="main-viewport" class="main-viewport">
+      <!-- Reader View -->
+      <div id="view-reader" class="view-pane active">
+        <article id="reader-article" class="reader-article"></article>
+      </div>
+
+      <!-- All-in-One Interactive Labs View -->
+      <div id="view-labs" class="view-pane">
+        <div class="pane-container">
+          <header class="pane-hero">
+            <span class="lab-badge">Web Audio 离线发声 · 蓝牙 MIDI 联动 · 零依赖</span>
+            <h1>《全面音乐家》交互式乐理实验室总汇</h1>
+            <p>集中收纳全书第 1–7 部全部 35 个教学单元（第 1A–1C、2–32 章及《音乐动机》间奏篇）的交互实验工具：点击即响，可按分部筛选或点击下方章节胶囊直达。</p>
+          </header>
+
+          <!-- Sticky Part Filter & Quick Jump -->
+          <div class="labs-filter-bar" id="labs-filter-bar">
+            <div class="labs-part-pills" id="labs-part-pills"></div>
+            <div class="labs-jump-strip" id="labs-jump-strip"></div>
+          </div>
+
+          <div id="labs-hub-list">
+            <div id="labs-hub-1a" class="lab-mount" data-part="1" data-label="1A 音高/音阶与调性"></div>
+            <div id="labs-hub-1b" class="lab-mount" data-part="1" data-label="1B 节拍与节奏"></div>
+            <div id="labs-hub-1c" class="lab-mount" data-part="1" data-label="1C 音程与移调"></div>
+            <div id="labs-hub-2" class="lab-mount" data-part="1" data-label="2 旋律与对位"></div>
+            <div id="labs-hub-3" class="lab-mount" data-part="1" data-label="3 三和弦、七和弦与织体"></div>
+            <div id="labs-hub-4" class="lab-mount" data-part="2" data-label="4 装饰音与旋律形态"></div>
+            <div id="labs-hub-5" class="lab-mount" data-part="2" data-label="5 主、属和弦与声部进行"></div>
+            <div id="labs-hub-6" class="lab-mount" data-part="2" data-label="6 V⁷ 和弦与两层次分析"></div>
+            <div id="labs-hub-7" class="lab-mount" data-part="2" data-label="7 第一转位扩展主属"></div>
+            <div id="labs-hub-8" class="lab-mount" data-part="2" data-label="8 V⁷ 转位与导七和弦"></div>
+            <div id="labs-hub-9" class="lab-mount" data-part="3" data-label="9 属前功能与乐句模型"></div>
+            <div id="labs-hub-10" class="lab-mount" data-part="3" data-label="10 强拍与半音装饰音"></div>
+            <div id="labs-hub-11" class="lab-mount" data-part="3" data-label="11 四六和弦与变格进行"></div>
+            <div id="labs-hub-12" class="lab-mount" data-part="3" data-label="12 属前七与嵌入式模型"></div>
+            <div id="labs-hub-13" class="lab-mount" data-part="3" data-label="13 下中和弦与下行低音"></div>
+            <div id="labs-hub-14" class="lab-mount" data-part="3" data-label="14 中和弦与后联属和弦"></div>
+            <div id="labs-hub-15" class="lab-mount" data-part="4" data-label="15 乐段"></div>
+            <div id="labs-hub-16" class="lab-mount" data-part="4" data-label="16 句式、复乐段与不对称"></div>
+            <div id="labs-hub-mi" class="lab-mount" data-part="4" data-label="间奏 音乐动机"></div>
+            <div id="labs-hub-17" class="lab-mount" data-part="5" data-label="17 副属和弦"></div>
+            <div id="labs-hub-18" class="lab-mount" data-part="5" data-label="18 转调"></div>
+            <div id="labs-hub-19" class="lab-mount" data-part="5" data-label="19 和声模进"></div>
+            <div id="labs-hub-20" class="lab-mount" data-part="5" data-label="20 二部曲式与变奏"></div>
+            <div id="labs-hub-21" class="lab-mount" data-part="5" data-label="21 调式交替"></div>
+            <div id="labs-hub-22" class="lab-mount" data-part="5" data-label="22 半音转调与词乐关系"></div>
+            <div id="labs-hub-23" class="lab-mount" data-part="5" data-label="23 拿波里和弦"></div>
+            <div id="labs-hub-24" class="lab-mount" data-part="5" data-label="24 增六和弦"></div>
+            <div id="labs-hub-25" class="lab-mount" data-part="6" data-label="25 三部曲式"></div>
+            <div id="labs-hub-26" class="lab-mount" data-part="6" data-label="26 回旋曲式"></div>
+            <div id="labs-hub-27" class="lab-mount" data-part="6" data-label="27 奏鸣曲式"></div>
+            <div id="labs-hub-28" class="lab-mount" data-part="7" data-label="28 调性模糊与对称和声"></div>
+            <div id="labs-hub-29" class="lab-mount" data-part="7" data-label="29 半音模进与八度均分"></div>
+            <div id="labs-hub-30" class="lab-mount" data-part="7" data-label="30 中心音性与音阶集合"></div>
+            <div id="labs-hub-31" class="lab-mount" data-part="7" data-label="31 集合分析法"></div>
+            <div id="labs-hub-32" class="lab-mount" data-part="7" data-label="32 节拍与序列技法"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 501-Term Standardized Glossary View -->
+      <div id="view-glossary" class="view-pane">
+        <div class="pane-container">
+          <header class="pane-hero">
+            <span class="lab-badge">中国大陆音乐学院标准（央音/上音规范）</span>
+            <h1>全书标准英汉乐理术语表（501 条）</h1>
+            <p>收录原书官方 Glossary 全部 475 条完整释义词条与 26 条核心补充术语，支持中英文即时检索、首字母快速定位与 11 专题筛选。</p>
+          </header>
+          <div class="glossary-toolbar">
+            <div class="glossary-search-row">
+              <input type="search" id="glossary-filter-input" placeholder="输入中文译名、英文原词或释义关键词（如：延留音、hemiola、属前）..." />
+              <button id="btn-glossary-clear" class="lab-btn ghost hidden">清空筛选</button>
+            </div>
+            <div id="glossary-cat-pills" class="cat-pills"></div>
+            <div id="glossary-az-bar" class="az-bar" aria-label="按英文首字母筛选"></div>
+          </div>
+          <div id="glossary-count-line" class="glossary-count-line"></div>
+          <div id="glossary-grid" class="glossary-grid"></div>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Floating Quick-Action Cluster (Reader View) -->
+  <div id="floating-tools" class="floating-tools">
+    <button id="fab-notes" class="fab-btn" title="打开本章学习笔记 (N)" aria-label="本章笔记">📝</button>
+    <button id="fab-toc" class="fab-btn" title="本章小节快速跳转" aria-label="本章小节">☰</button>
+    <button id="fab-top" class="fab-btn hidden" title="回到顶部" aria-label="回到顶部">↑</button>
+  </div>
+
+  <!-- Floating Mini Section Outline Popover -->
+  <div id="mini-toc-popover" class="mini-toc-popover hidden" role="dialog" aria-label="本章小节导航">
+    <div class="settings-head">
+      <strong>本章小节速览</strong>
+      <button id="btn-mini-toc-close" class="popover-close" aria-label="关闭">✕</button>
+    </div>
+    <div id="mini-toc-list" class="mini-toc-list"></div>
+  </div>
+
+  <!-- Chapter Study Notes Drawer -->
+  <aside id="notes-drawer" class="notes-drawer hidden" role="dialog" aria-label="本章学习笔记">
+    <div class="notes-head">
+      <div>
+        <span class="lab-badge">本地自动保存</span>
+        <h3 id="notes-chapter-title">本章学习笔记</h3>
+      </div>
+      <button id="btn-notes-close" class="popover-close" aria-label="关闭笔记">✕</button>
+    </div>
+    <textarea id="notes-textarea" class="notes-textarea" placeholder="在此记录本章和声要点、谱例分析心得、待复盘习题或错题总结...&#10;&#10;支持自动保存至本地浏览器，可一键导出全书 Markdown 笔记。"></textarea>
+    <div class="notes-foot">
+      <span id="notes-save-hint" class="notes-save-hint">已自动保存</span>
+      <div class="notes-foot-actions">
+        <button id="btn-export-notes" class="lab-btn">⬇ 导出全书笔记 (.md)</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Floating / Dockable Piano Keyboard Drawer -->
+  <section id="piano-drawer" class="piano-drawer" aria-label="交互式仿真钢琴键盘">
+    <button id="btn-piano-close" class="piano-close-btn" title="收起钢琴键盘 (P)">✕ 收起键盘</button>
+    <div id="piano-mount"></div>
+  </section>
+
+  <!-- In-Place Glossary Term Popover -->
+  <div id="term-popover" class="term-popover hidden" role="dialog" aria-live="polite">
+    <div class="popover-head">
+      <div>
+        <div id="popover-zh" class="popover-zh"></div>
+        <div id="popover-en" class="popover-en"></div>
+      </div>
+      <button id="popover-close" class="popover-close" aria-label="关闭术语释义">✕</button>
+    </div>
+    <div id="popover-cat" class="popover-cat"></div>
+    <div id="popover-def" class="popover-def"></div>
+    <div class="popover-foot">
+      <button id="popover-open-gloss" class="popover-link-btn">在标准术语库中查看 →</button>
+    </div>
+  </div>
+
+  <!-- High-Res Score Image Lightbox (With Prev/Next, Zoom & Audio!) -->
+  <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="高清谱例大图查看器">
+    <div class="lightbox-topbar">
+      <div class="lightbox-counter" id="lightbox-counter">1 / 1</div>
+      <div class="lightbox-toolbar">
+        <button id="lightbox-play" class="lb-btn accent hidden" title="播放本谱例音频示范 (Space)">▶ 试听本谱例</button>
+        <button id="lightbox-zoom-out" class="lb-btn" title="缩小 (-)">－</button>
+        <button id="lightbox-zoom-reset" class="lb-btn" title="重置缩放">100%</button>
+        <button id="lightbox-zoom-in" class="lb-btn" title="放大 (+)">＋</button>
+        <button id="lightbox-close" class="lb-btn close" aria-label="关闭大图" title="关闭 (Esc)">✕</button>
+      </div>
+    </div>
+    <button id="lightbox-prev" class="lightbox-nav prev" aria-label="上一张谱例" title="上一张谱例 (←)">‹</button>
+    <button id="lightbox-next" class="lightbox-nav next" aria-label="下一张谱例" title="下一张谱例 (→)">›</button>
+    <div class="lightbox-stage" id="lightbox-stage">
+      <img id="lightbox-img" src="" alt="谱例放大视图" />
+    </div>
+    <div id="lightbox-caption" class="lightbox-caption"></div>
+  </div>
+
+  <!-- Bluetooth / USB MIDI Connection Modal -->
+  <div id="midi-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="蓝牙 MIDI 连接设置">
+    <div class="modal-card">
+      <div class="modal-head">
+        <div>
+          <span class="lab-badge">BLE-MIDI 1.0 &amp; Web MIDI</span>
+          <h3>连接蓝牙 MIDI / 电钢键盘</h3>
+        </div>
+        <button id="midi-modal-close" class="popover-close" aria-label="关闭">✕</button>
+      </div>
+      <div id="midi-status-box" class="midi-status-box">当前未连接 MIDI 设备</div>
+      <div id="midi-error-box" class="midi-error-box hidden"></div>
+      <div class="midi-btn-grid">
+        <button id="btn-connect-ble" class="lab-btn primary">📡 扫描并直连蓝牙 MIDI</button>
+        <button id="btn-disconnect-ble" class="lab-btn ghost hidden">断开蓝牙连接</button>
+        <button id="btn-connect-webmidi" class="lab-btn">🔌 连接系统 / USB / macOS 蓝牙桥接 MIDI</button>
+      </div>
+      <div class="midi-options-row">
+        <label class="midi-toggle-label">
+          <input type="checkbox" id="chk-midi-sound" checked />
+          <span><strong>网页同步发声</strong>（若电钢自带扬声器，可取消勾选以避免回声）</span>
+        </label>
+        <label class="midi-toggle-label">
+          <input type="checkbox" id="chk-midi-auto-piano" checked />
+          <span>连接成功后自动展开底部仿真钢琴与实时和声识别</span>
+        </label>
+      </div>
+      <div class="midi-tips">
+        <strong>使用说明：</strong>
+        <ul>
+          <li><strong>蓝牙直连要求</strong>：请使用 <strong>Chrome / Edge</strong> 通过 <strong>HTTPS 在线版（GitHub Pages）</strong> 或 <code>http://localhost</code> 访问（本地离线时双击 <code>启动本地服务.command</code> 即可自动启动，避免 <code>file://</code> 禁用蓝牙权限）。</li>
+          <li><strong>macOS 推荐方式</strong>：也可在系统「音频 MIDI 设置 → 窗口 → 显示 MIDI 工作室 → 蓝牙」中先配对蓝牙电钢，再点击上方“连接系统/USB MIDI”按钮，延迟更低且支持热插拔。</li>
+          <li><strong>联动功能</strong>：弹奏单音即时显示音高、八度与频率；同时按两音即时识别和声音程；按三至四音即时识别三和弦与七和弦；还可开启钢琴栏内置的<strong>琴房实战跟弹练习</strong>。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <!-- Keyboard Shortcuts Cheat-Sheet Modal -->
+  <div id="shortcuts-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-label="键盘快捷键说明">
+    <div class="modal-card shortcuts-card">
+      <div class="modal-head">
+        <div>
+          <span class="lab-badge">效率学习指南</span>
+          <h3>键盘快捷键一览</h3>
+        </div>
+        <button id="shortcuts-modal-close" class="popover-close" aria-label="关闭">✕</button>
+      </div>
+      <div class="shortcut-grid">
+        <div class="shortcut-row"><span>全局检索（章节 / 术语 / 实验室）</span><span><kbd>/</kbd> 或 <kbd>⌘K</kbd></span></div>
+        <div class="shortcut-row"><span>展开 / 收起左侧目录</span><span><kbd>S</kbd></span></div>
+        <div class="shortcut-row"><span>呼出 / 收起仿真钢琴键盘</span><span><kbd>P</kbd></span></div>
+        <div class="shortcut-row"><span>打开 / 收起本章学习笔记</span><span><kbd>N</kbd></span></div>
+        <div class="shortcut-row"><span>收藏 / 取消收藏本章书签</span><span><kbd>B</kbd></span></div>
+        <div class="shortcut-row"><span>切换护眼主题（象牙 / 暖纸 / 夜间）</span><span><kbd>T</kbd></span></div>
+        <div class="shortcut-row"><span>上一单元 / 下一单元</span><span><kbd>[</kbd> / <kbd>]</kbd></span></div>
+        <div class="shortcut-row"><span>谱例灯箱：翻页 / 缩放 / 试听</span><span><kbd>←</kbd><kbd>→</kbd> · <kbd>+</kbd><kbd>-</kbd> · <kbd>Space</kbd></span></div>
+        <div class="shortcut-row"><span>关闭任意弹窗或灯箱</span><span><kbd>Esc</kbd></span></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Feedback Notification -->
+  <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+
+  <!-- Offline Data Bundles & App Scripts (works via file:// and http://) -->
+  <script src="data/book-data.js"></script>
+  <script src="data/glossary-data.js"></script>
+  <script src="js/audio-engine.js"></script>
+  <script src="js/midi-engine.js"></script>
+  <script src="js/interactives.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
