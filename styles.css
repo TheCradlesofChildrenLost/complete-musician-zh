@@ -1471,3 +1471,79 @@ mark.search-jump-mark {
 .kh-key-btn:hover { border-color: var(--accent); color: var(--accent); }
 .kh-key-btn.done { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
 .kh-key-btn.active { background: var(--accent) !important; border-color: var(--accent) !important; color: #fff !important; }
+
+/* ================= STANDALONE AURAL SKILLS CONSERVATORY STUDIO ================= */
+.aural-hero-top {
+  display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 16px;
+}
+.aural-level-box { min-width: 260px; }
+.aural-kpi-strip {
+  display: flex; flex-wrap: wrap; gap: 18px; margin-top: 14px; padding-top: 12px;
+  border-top: 1px dashed var(--border); font-size: 13px; color: var(--ink-muted);
+}
+.aural-kpi-strip strong { color: var(--accent); }
+
+.aural-nav-grid {
+  display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-bottom: 18px;
+}
+.aural-mod-card {
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+  padding: 12px 8px; border-radius: 12px;
+  border: 1.5px solid var(--border); background: var(--surface); color: var(--ink);
+  cursor: pointer; transition: all 0.15s; text-align: center;
+}
+.aural-mod-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+.aural-mod-card.active {
+  border-color: var(--accent); background: var(--accent-soft); color: var(--accent);
+  box-shadow: var(--shadow);
+}
+.aural-mod-icon { font-size: 22px; line-height: 1.1; }
+.aural-mod-name { font-size: 12.5px; font-weight: 700; line-height: 1.25; }
+.aural-mod-stat {
+  font-size: 11px; color: var(--ink-muted); background: var(--bg);
+  padding: 1px 7px; border-radius: 99px;
+}
+.aural-mod-card.active .aural-mod-stat { background: var(--surface); color: var(--accent); font-weight: 700; }
+
+/* Microphone Pitch Tuner Gauge */
+.tuner-panel {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+  padding: 12px 16px; margin-bottom: 12px;
+}
+.tuner-readout {
+  display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;
+  font-size: 13.5px; margin-bottom: 10px;
+}
+.tuner-readout strong { color: var(--accent); }
+.tuner-gauge { display: flex; align-items: center; gap: 10px; }
+.tuner-edge { font-size: 11px; color: var(--ink-muted); white-space: nowrap; }
+.tuner-track {
+  position: relative; flex: 1; height: 14px; border-radius: 99px;
+  background: var(--surface-alt); border: 1px solid var(--border); overflow: hidden;
+}
+.tuner-sweetspot {
+  position: absolute; left: 36%; right: 36%; top: 0; bottom: 0;
+  background: var(--ok-soft); border-left: 1px dashed var(--ok); border-right: 1px dashed var(--ok);
+}
+.tuner-needle {
+  position: absolute; top: 1px; bottom: 1px; width: 6px; margin-left: -3px;
+  border-radius: 99px; background: var(--accent); transition: left 0.06s linear;
+}
+
+/* Rhythm Tapping Pad */
+.rhy-action-wrap { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.rhy-tap-pad {
+  flex: 1; min-width: 240px; padding: 16px 20px; border-radius: 12px;
+  border: 2px dashed var(--accent); background: var(--accent-soft); color: var(--accent);
+  font-size: 15px; font-weight: 700; cursor: pointer; touch-action: manipulation;
+  transition: transform 0.06s, background 0.08s;
+}
+.rhy-tap-pad:disabled { opacity: 0.55; cursor: default; border-color: var(--border); background: var(--surface-alt); color: var(--ink-muted); }
+.rhy-tap-pad.hit { transform: scale(0.97); background: var(--accent); color: #fff; }
+
+.piano-ctrl-btn.ans-ok { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); font-weight: 700; }
+.piano-ctrl-btn.ans-err { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); font-weight: 700; }
+
+@media (max-width: 920px) {
+  .aural-nav-grid { grid-template-columns: repeat(3, 1fr); }
+}

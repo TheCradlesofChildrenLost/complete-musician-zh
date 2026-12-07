@@ -368,6 +368,8 @@
           <button class="lab-btn ghost" id="cp-load-model">✨ 载入典范答案</button>
           <button class="lab-btn ghost" id="cp-load-bad">✕ 错误示范</button>
           <button class="lab-btn primary" id="cp-play">▶ 试听二声部对位</button>
+          <button class="lab-btn" id="cp-exp-mid" title="导出标准 MIDI 文件">⬇ MIDI</button>
+          <button class="lab-btn" id="cp-exp-xml" title="导出 MusicXML 至 MuseScore / Sibelius / Dorico">⬇ MusicXML</button>
         </div>
 
         <div class="solo-mute-bar">
@@ -436,6 +438,12 @@
       });
       container.querySelector("#cp-load-model").onclick = () => loadSpec(species, false);
       container.querySelector("#cp-load-bad").onclick = () => loadSpec(species, true);
+      container.querySelector("#cp-exp-mid").onclick = () => {
+        if (window.ScoreExport) window.ScoreExport.exportCounterpointMidi(ex.cf, cp, species, `严格对位_${species}.mid`);
+      };
+      container.querySelector("#cp-exp-xml").onclick = () => {
+        if (window.ScoreExport) window.ScoreExport.exportCounterpointMusicXML(ex.cf, cp, species, ex.title, `严格对位_${species}.musicxml`);
+      };
       container.querySelector("#cp-chk-cp").onchange = (e) => { muteCp = !e.target.checked; };
       container.querySelector("#cp-chk-cf").onchange = (e) => { muteCf = !e.target.checked; };
 
@@ -649,6 +657,8 @@
             ${FB_EXERCISES.map((e, i) => `<button class="preset-pill ${i === exIdx ? "active" : ""}" data-fb-ex="${i}">${e.title}</button>`).join("")}
             <button class="lab-btn ghost" id="fb-show-model">✨ 查看标准范解</button>
             <button class="lab-btn primary" id="fb-play">▶ 试听我的实现</button>
+            <button class="lab-btn" id="fb-exp-mid">⬇ MIDI</button>
+            <button class="lab-btn" id="fb-exp-xml">⬇ MusicXML</button>
           </div>
           <div class="satb-editor-grid">
             ${ex.slots
@@ -752,6 +762,10 @@
           });
         };
       }
+      const fbMid = container.querySelector("#fb-exp-mid");
+      if (fbMid) fbMid.onclick = () => window.ScoreExport && window.ScoreExport.exportSATBMidi(chords, `数字低音_${ex.id}.mid`);
+      const fbXml = container.querySelector("#fb-exp-xml");
+      if (fbXml) fbXml.onclick = () => window.ScoreExport && window.ScoreExport.exportSATBMusicXML(chords, ex.title, isFlat, `数字低音_${ex.id}.musicxml`);
       container.querySelectorAll("[data-harm-slot]").forEach((sel) => {
         sel.onchange = (e) => {
           harmPicked[parseInt(sel.dataset.harmSlot, 10)] = parseInt(e.target.value, 10);

@@ -1059,6 +1059,8 @@
           </select>
           ${SATB_PRESETS.map((p, i) => `<button class="preset-pill" data-satb-preset="${i}">${p.name}</button>`).join("")}
           <button class="lab-btn primary" id="satb-play-all">▶ 试听整段四部和声</button>
+          <button class="lab-btn" id="satb-exp-mid" title="导出四部和声标准 MIDI (.mid)">⬇ MIDI</button>
+          <button class="lab-btn" id="satb-exp-xml" title="导出 MusicXML 至打谱软件">⬇ MusicXML</button>
         </div>
 
         <div class="solo-mute-bar">
@@ -1210,6 +1212,10 @@
           });
         };
       }
+      const expMid = container.querySelector("#satb-exp-mid");
+      if (expMid) expMid.onclick = () => window.ScoreExport && window.ScoreExport.exportSATBMidi(chords, `SATB_${keyObj.id}.mid`);
+      const expXml = container.querySelector("#satb-exp-xml");
+      if (expXml) expXml.onclick = () => window.ScoreExport && window.ScoreExport.exportSATBMusicXML(chords, `SATB 四部和声（${keyObj.label}）`, keyObj.flat, `SATB_${keyObj.id}.musicxml`);
     }
 
     render();

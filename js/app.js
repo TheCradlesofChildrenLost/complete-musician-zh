@@ -349,6 +349,7 @@
       state,
       flashMastered: JSON.parse(localStorage.getItem("complete_musician_5e_zh_flash_mastered_v1") || "[]"),
       earStats: JSON.parse(localStorage.getItem("complete_musician_5e_zh_ear_stats_v1") || "null"),
+      auralStats: JSON.parse(localStorage.getItem("complete_musician_5e_zh_aural_v2") || "null"),
       khKeys: JSON.parse(localStorage.getItem("complete_musician_5e_zh_kh_keys_v1") || "[]"),
     };
     const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json;charset=utf-8" });
@@ -377,6 +378,9 @@
         }
         if (parsed.earStats && typeof parsed.earStats === "object") {
           localStorage.setItem("complete_musician_5e_zh_ear_stats_v1", JSON.stringify(parsed.earStats));
+        }
+        if (parsed.auralStats && typeof parsed.auralStats === "object") {
+          localStorage.setItem("complete_musician_5e_zh_aural_v2", JSON.stringify(parsed.auralStats));
         }
         if (Array.isArray(parsed.khKeys)) {
           localStorage.setItem("complete_musician_5e_zh_kh_keys_v1", JSON.stringify(parsed.khKeys));
@@ -758,6 +762,9 @@
       window.scrollTo({ top: 0, behavior: "instant" });
     }
 
+    if (viewName === "aural" && window.AuralStudio) {
+      window.AuralStudio.mountAuralStudio(document.getElementById("aural-studio-root"));
+    }
     if (viewName === "labs") {
       renderLabsHub();
     }
@@ -790,7 +797,17 @@
 
     let earStats = { total: 0, right: 0, bestStreak: 0 };
     try {
-      earStats = JSON.parse(localStorage.getItem("complete_musician_5e_zh_ear_stats_v1") || "null") || earStats;
+      const auralV2 = JSON.parse(localStorage.getItem("complete_musician_5e_zh_aural_v2") || "null");
+      const earV1 = JSON.parse(localStorage.getItem("complete_musician_5e_zh_ear_stats_v1") || "null");
+      if (auralV2 && auralV2.total) {
+        earStats = {
+          total: auralV2.total + (earV1 ? earV1.total : 0),
+          right: auralV2.right + (earV1 ? earV1.right : 0),
+          bestStreak: Math.max(auralV2.bestStreak || 0, earV1 ? earV1.bestStreak || 0 : 0),
+        };
+      } else if (earV1) {
+        earStats = earV1;
+      }
     } catch (_) {}
     const earAcc = earStats.total ? Math.round((earStats.right / earStats.total) * 100) : 0;
 
@@ -1864,6 +1881,9 @@
       scrollToId(quizId.startsWith("mount-") ? quizId : `mount-${quizId}`);
     },
     onPianoInput(midi, isFromMidi, heldSet) {
+      if (window.AuralStudio && window.AuralStudio.handleMidiInput) {
+        window.AuralStudio.handleMidiInput(midi);
+      }
       if (window.LaitzWorkbench && window.LaitzWorkbench.handleLiveMidiInput) {
         window.LaitzWorkbench.handleLiveMidiInput(midi, isFromMidi, heldSet);
       }
