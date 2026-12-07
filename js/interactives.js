@@ -3401,6 +3401,39 @@
     },
   };
 
+  // Deterministically balance A/B/C/D option order across all 35 chapters (eliminates Option-B bias)
+  (function balanceQuizOptions() {
+    let globalIdx = 0;
+    Object.keys(QUIZZES).forEach((qid) => {
+      const qs = QUIZZES[qid].questions || [];
+      qs.forEach((item, qi) => {
+        if (!Array.isArray(item.options) || item.options.length < 2) return;
+        const n = item.options.length;
+        // Deterministic pseudo-random permutation seeded by (qid, qi, globalIdx)
+        let seed = (globalIdx * 2654435761 + qi * 97 + qid.length * 31) >>> 0;
+        const order = item.options.map((_, i) => i);
+        for (let i = n - 1; i > 0; i--) {
+          seed = (seed * 1664525 + 1013904223) >>> 0;
+          const j = seed % (i + 1);
+          const tmp = order[i];
+          order[i] = order[j];
+          order[j] = tmp;
+        }
+        // Guarantee balanced target slot rotation across A/B/C/D
+        const targetSlot = globalIdx % n;
+        const curAnsSlot = order.indexOf(item.ans);
+        if (curAnsSlot !== targetSlot) {
+          const tmp = order[targetSlot];
+          order[targetSlot] = order[curAnsSlot];
+          order[curAnsSlot] = tmp;
+        }
+        item.options = order.map((idx) => item.options[idx]);
+        item.ans = targetSlot;
+        globalIdx += 1;
+      });
+    });
+  })();
+
   function mountQuiz(container, quizId) {
     const qData = QUIZZES[quizId];
     if (!qData) return;

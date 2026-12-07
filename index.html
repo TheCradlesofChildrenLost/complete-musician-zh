@@ -270,6 +270,7 @@
 
   <!-- Floating Quick-Action Cluster (Reader View) -->
   <div id="floating-tools" class="floating-tools">
+    <button id="fab-workbook" class="fab-btn fab-workbook" title="边读边练：展开本章同步交互式习题册 (E)" aria-label="本章同步习题">✍</button>
     <button id="fab-notes" class="fab-btn" title="打开本章学习笔记 (N)" aria-label="本章笔记">📝</button>
     <button id="fab-toc" class="fab-btn" title="本章小节快速跳转" aria-label="本章小节">☰</button>
     <button id="fab-top" class="fab-btn hidden" title="回到顶部" aria-label="回到顶部">↑</button>
@@ -300,6 +301,21 @@
         <button id="btn-export-notes" class="lab-btn">⬇ 导出全书笔记 (.md)</button>
       </div>
     </div>
+  </aside>
+
+  <!-- Parallel Chapter Workbook Side Drawer (边读边练) -->
+  <aside id="workbook-drawer" class="workbook-drawer hidden" role="dialog" aria-label="本章同步交互式习题册（边读边练）">
+    <div class="notes-head">
+      <div>
+        <span class="lab-badge">边读边练 · 与正文并行</span>
+        <h3 id="workbook-drawer-title">本章同步习题册</h3>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <button id="btn-workbook-jump-full" class="lab-btn ghost" style="padding:5px 10px;font-size:12px;" title="定位到正文末尾完整习题区">↓ 完整习题区</button>
+        <button id="btn-workbook-close" class="popover-close" aria-label="关闭同步习题抽屉">✕</button>
+      </div>
+    </div>
+    <div id="workbook-drawer-body" class="workbook-drawer-body"></div>
   </aside>
 
   <!-- Floating / Dockable Piano Keyboard Drawer -->
@@ -396,6 +412,7 @@
         <div class="shortcut-row"><span>全局检索（章节 / 术语 / 实验室）</span><span><kbd>/</kbd> 或 <kbd>⌘K</kbd></span></div>
         <div class="shortcut-row"><span>展开 / 收起左侧目录</span><span><kbd>S</kbd></span></div>
         <div class="shortcut-row"><span>呼出 / 收起仿真钢琴键盘</span><span><kbd>P</kbd></span></div>
+        <div class="shortcut-row"><span>打开 / 收起本章同步习题（边读边练）</span><span><kbd>E</kbd></span></div>
         <div class="shortcut-row"><span>打开 / 收起本章学习笔记</span><span><kbd>N</kbd></span></div>
         <div class="shortcut-row"><span>收藏 / 取消收藏本章书签</span><span><kbd>B</kbd></span></div>
         <div class="shortcut-row"><span>切换护眼主题（象牙 / 暖纸 / 夜间）</span><span><kbd>T</kbd></span></div>
@@ -427,6 +444,7 @@
   <script src="js/pedagogy-labs.js"></script>
   <script src="js/aural-studio.js"></script>
   <script src="js/study-workbench.js"></script>
+  <script src="js/chapter-workbook.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

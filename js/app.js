@@ -350,6 +350,7 @@
       flashMastered: JSON.parse(localStorage.getItem("complete_musician_5e_zh_flash_mastered_v1") || "[]"),
       earStats: JSON.parse(localStorage.getItem("complete_musician_5e_zh_ear_stats_v1") || "null"),
       auralStats: JSON.parse(localStorage.getItem("complete_musician_5e_zh_aural_v2") || "null"),
+      workbookStats: window.ChapterWorkbook ? window.ChapterWorkbook.exportState() : null,
       khKeys: JSON.parse(localStorage.getItem("complete_musician_5e_zh_kh_keys_v1") || "[]"),
     };
     const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json;charset=utf-8" });
@@ -381,6 +382,9 @@
         }
         if (parsed.auralStats && typeof parsed.auralStats === "object") {
           localStorage.setItem("complete_musician_5e_zh_aural_v2", JSON.stringify(parsed.auralStats));
+        }
+        if (parsed.workbookStats && typeof parsed.workbookStats === "object" && window.ChapterWorkbook) {
+          window.ChapterWorkbook.importState(parsed.workbookStats);
         }
         if (Array.isArray(parsed.khKeys)) {
           localStorage.setItem("complete_musician_5e_zh_kh_keys_v1", JSON.stringify(parsed.khKeys));
@@ -747,6 +751,7 @@
       const fill = document.getElementById("reading-progress-fill");
       if (fill) fill.style.width = "0%";
       closeNotesDrawer();
+      closeWorkbookDrawer();
       document.getElementById("mini-toc-popover").classList.add("hidden");
     }
 
@@ -894,11 +899,25 @@
           .join("")
       : `<div class="study-empty">还没有划词荧光标注。阅读正文时用鼠标拖选任意句子，点击「🖍 荧光标亮」或「📝 摘录进笔记」即可沉淀复习金句。</div>`;
 
+    const wbGlobal = window.ChapterWorkbook ? window.ChapterWorkbook.getGlobalStats() : { chapterCount: 35, totalTasks: 140, solvedTasks: 0, masteredChapters: 0, procTotal: 0, procCorrect: 0 };
+    const wbMatrixHtml = window.ChapterWorkbook
+      ? BOOK.chapters
+          .filter((c) => window.ChapterWorkbook.hasChapter(c.id))
+          .map((c) => {
+            const p = window.ChapterWorkbook.getChapterProgress(c.id);
+            const full = p && p.done >= p.total;
+            const started = p && p.done > 0 && !full;
+            const cls = full ? "wb-cell done" : started ? "wb-cell partial" : "wb-cell";
+            return `<button class="${cls}" data-dash-wb="${c.id}" title="${escapeHtml(c.code)} ${escapeHtml(c.title)}：实操 ${p.done}/${p.total}，随机刷题 ${p.procCorrect}/${p.procTotal}"><strong>${escapeHtml(c.code.replace(/第\s*|\s*章/g, ""))}</strong><span>${p.done}/${p.total}</span></button>`;
+          })
+          .join("")
+      : "";
+
     root.innerHTML = `
       <header class="pane-hero">
         <span class="lab-badge">全书学习分析与错题强化</span>
         <h1>《全面音乐家》个人学习总览</h1>
-        <p>实时汇聚你的阅读完成度、35 章听觉自测错题本、501 词闪卡掌握度、无限练耳正确率与全书荧光摘录，并支持在右上角 Aa 设置中一键导出跨设备备份。</p>
+        <p>实时汇聚你的阅读完成度、35 章同步交互习题册掌握度、35 章听觉自测错题本、501 词闪卡掌握度、视唱练耳正确率与全书荧光摘录，并支持在右上角 Aa 设置中一键导出跨设备备份。</p>
       </header>
 
       <div class="dash-kpi-grid">
@@ -906,6 +925,11 @@
           <div class="dash-kpi-lbl">📖 全书阅读进度</div>
           <div class="dash-kpi-val">${readPct}%</div>
           <div class="dash-kpi-sub">已读 ${readUnits} / ${totalUnits} 单元</div>
+        </div>
+        <div class="dash-kpi-card">
+          <div class="dash-kpi-lbl">✍ 章节同步习题册</div>
+          <div class="dash-kpi-val">${wbGlobal.solvedTasks} / ${wbGlobal.totalTasks}</div>
+          <div class="dash-kpi-sub">通关 ${wbGlobal.masteredChapters}/${wbGlobal.chapterCount} 章 · 随机刷题 ${wbGlobal.procCorrect}/${wbGlobal.procTotal}</div>
         </div>
         <div class="dash-kpi-card">
           <div class="dash-kpi-lbl">🏆 章节自测达标</div>
@@ -918,10 +942,15 @@
           <div class="dash-kpi-sub">大陆音乐学院标准词库</div>
         </div>
         <div class="dash-kpi-card">
-          <div class="dash-kpi-lbl">🎧 无限练耳正确率</div>
+          <div class="dash-kpi-lbl">🎧 视唱练耳正确率</div>
           <div class="dash-kpi-val">${earStats.total ? earAcc + "%" : "—"}</div>
           <div class="dash-kpi-sub">累计 ${earStats.total} 题 · 最高连对 ${earStats.bestStreak}</div>
         </div>
+      </div>
+
+      <div class="dash-card">
+        <h3><span>✍ 全书 35 章同步交互习题册掌握矩阵</span><span style="font-size:12px;font-weight:400;color:var(--ink-muted);">点击任意章节直达该章习题册</span></h3>
+        <div class="wb-matrix-grid">${wbMatrixHtml}</div>
       </div>
 
       <div class="dash-card">
@@ -944,6 +973,13 @@
       b.onclick = () => {
         switchView("reader", true);
         openChapter(b.dataset.dashJump);
+      };
+    });
+    root.querySelectorAll("[data-dash-wb]").forEach((b) => {
+      b.onclick = () => {
+        const cid = b.dataset.dashWb;
+        switchView("reader", true);
+        openChapter(cid, `mount-workbook-${cid}`);
       };
     });
     root.querySelectorAll("[data-wq-audio]").forEach((b) => {
@@ -1063,6 +1099,7 @@
     renderSidebar();
     renderMiniToc(ch);
     syncNotesDrawerToChapter();
+    syncWorkbookDrawerToChapter();
 
     const article = document.getElementById("reader-article");
     const cached = window.__CM_CHAPTER_CACHE__ && window.__CM_CHAPTER_CACHE__[ch.id];
@@ -1105,6 +1142,8 @@
     const showSatbInline = ["ch5", "ch6", "ch7", "ch8", "ch23", "ch24"].includes(ch.id);
     const showFormInline = ["ch15", "ch16", "ch20", "ch25", "ch26", "ch27"].includes(ch.id);
     const showPostTonalInline = ch.id === "ch31" || ch.id === "ch32";
+    const hasWorkbook = !!(window.ChapterWorkbook && window.ChapterWorkbook.hasChapter(ch.id));
+    const wbProg = hasWorkbook ? window.ChapterWorkbook.getChapterProgress(ch.id) : null;
 
     article.innerHTML = `
       <div class="chapter-hero-banner">
@@ -1114,6 +1153,7 @@
             <span class="hero-meta-chip">约 ${estMin} 分钟</span>
             ${scoreCount ? `<span class="hero-meta-chip">${scoreCount} 幅谱例</span>` : ""}
             ${demoCount ? `<span class="hero-meta-chip">${demoCount} 段试听</span>` : ""}
+            ${wbProg ? `<span class="hero-meta-chip wb-chip" id="hero-wb-chip">✍ 习题册 ${wbProg.done}/${wbProg.total}</span>` : ""}
             ${qScore ? `<span class="hero-meta-chip quiz-chip" id="hero-quiz-chip">🏆 自测 ${qScore.best}/${qScore.total}</span>` : `<span class="hero-meta-chip quiz-chip hidden" id="hero-quiz-chip"></span>`}
           </div>
           <h1 class="hero-title">${escapeHtml(ch.title)}</h1>
@@ -1127,7 +1167,8 @@
           <div class="hero-action-row">
             <button id="btn-banner-notes" class="btn-bookmark ${hasNote ? "active" : ""}" title="打开本章学习笔记 (N)">${hasNote ? "📝 查看笔记" : "📝 记笔记"}</button>
             <button id="btn-print-chapter" class="btn-bookmark" title="打印本章或导出为干净 A4 PDF 讲义">🖨 打印讲义</button>
-            ${ch.lab ? `<button class="lab-btn primary" id="btn-jump-lab" style="flex:1;">🎛 实验室</button>` : ""}
+            ${hasWorkbook ? `<button class="lab-btn primary" id="btn-open-workbook" style="flex:1;" title="展开右侧并行习题抽屉，边读正文边做题 (E)">✍ 边读边练</button>` : ""}
+            ${ch.lab ? `<button class="lab-btn" id="btn-jump-lab" style="flex:1;">🎛 实验室</button>` : ""}
           </div>
         </div>
       </div>
@@ -1140,6 +1181,7 @@
       ${showSatbInline ? `<div class="lab-mount" id="mount-satb-inline"></div>` : ""}
       ${showFormInline ? `<div class="lab-mount" id="mount-form-inline"></div>` : ""}
       ${showPostTonalInline ? `<div class="lab-mount" id="mount-posttonal-inline"></div>` : ""}
+      ${hasWorkbook ? `<div class="lab-mount" id="mount-workbook-${ch.id}"></div>` : ""}
       ${ch.quiz ? `<div class="lab-mount" id="mount-${ch.quiz}"></div>` : ""}
 
       <div class="chapter-pager">
@@ -1188,6 +1230,16 @@
         ch.id === "ch32" ? "matrix" : "set"
       );
     }
+    if (hasWorkbook && window.ChapterWorkbook) {
+      window.ChapterWorkbook.mountWorkbook(
+        document.getElementById(`mount-workbook-${ch.id}`),
+        ch.id,
+        {
+          prefix: "inline",
+          onProgressChange: () => updateHeroWorkbookChip(ch.id),
+        }
+      );
+    }
     if (ch.quiz) {
       window.LaitzLabs.mountQuiz(document.getElementById(`mount-${ch.quiz}`), ch.quiz);
     }
@@ -1197,6 +1249,8 @@
     document.getElementById("btn-toggle-bookmark").onclick = () => toggleChapterBookmark(ch.id);
     document.getElementById("btn-banner-notes").onclick = () => openNotesDrawer();
     document.getElementById("btn-print-chapter").onclick = () => window.print();
+    const openWbBtn = document.getElementById("btn-open-workbook");
+    if (openWbBtn) openWbBtn.onclick = () => openWorkbookDrawer();
     const jumpLab = document.getElementById("btn-jump-lab");
     if (jumpLab) jumpLab.onclick = () => scrollToId(`mount-${ch.lab}`);
 
@@ -1407,6 +1461,68 @@
 
   function closeNotesDrawer() {
     document.getElementById("notes-drawer").classList.add("hidden");
+  }
+
+  // ================= PARALLEL CHAPTER WORKBOOK DRAWER (边读边练) =================
+  function updateHeroWorkbookChip(chId) {
+    if (!window.ChapterWorkbook) return;
+    const prog = window.ChapterWorkbook.getChapterProgress(chId);
+    const chip = document.getElementById("hero-wb-chip");
+    if (chip && prog) {
+      chip.textContent = `✍ 习题册 ${prog.done}/${prog.total}`;
+    }
+  }
+
+  function syncWorkbookDrawerToChapter() {
+    const drawer = document.getElementById("workbook-drawer");
+    const fab = document.getElementById("fab-workbook");
+    const ch = getChapterById(state.chapterId);
+    const hasWb = !!(ch && window.ChapterWorkbook && window.ChapterWorkbook.hasChapter(ch.id));
+    if (fab) fab.classList.toggle("hidden", !hasWb);
+    if (!drawer || drawer.classList.contains("hidden")) return;
+    if (!hasWb) {
+      closeWorkbookDrawer();
+      return;
+    }
+    const titleEl = document.getElementById("workbook-drawer-title");
+    const bodyEl = document.getElementById("workbook-drawer-body");
+    if (titleEl) titleEl.textContent = `${ch.code} · ${ch.title}`;
+    if (bodyEl) {
+      window.ChapterWorkbook.mountWorkbook(bodyEl, ch.id, {
+        compact: true,
+        prefix: "drawer",
+        onProgressChange: () => {
+          updateHeroWorkbookChip(ch.id);
+          // Also keep inline workbook badge synced if visible
+          const inlineMount = document.getElementById(`mount-workbook-${ch.id}`);
+          if (inlineMount && window.ChapterWorkbook) {
+            window.ChapterWorkbook.mountWorkbook(inlineMount, ch.id, {
+              prefix: "inline",
+              onProgressChange: () => updateHeroWorkbookChip(ch.id),
+            });
+          }
+        },
+      });
+    }
+  }
+
+  function openWorkbookDrawer() {
+    const ch = getChapterById(state.chapterId);
+    if (!ch || !window.ChapterWorkbook || !window.ChapterWorkbook.hasChapter(ch.id)) {
+      showToast("本辅助单元暂无同步习题，请切换至第 1A–32 章或《音乐动机》");
+      return;
+    }
+    closeNotesDrawer();
+    const drawer = document.getElementById("workbook-drawer");
+    drawer.classList.remove("hidden");
+    document.body.classList.add("workbook-open");
+    syncWorkbookDrawerToChapter();
+  }
+
+  function closeWorkbookDrawer() {
+    const drawer = document.getElementById("workbook-drawer");
+    if (drawer) drawer.classList.add("hidden");
+    document.body.classList.remove("workbook-open");
   }
 
   function exportAllNotesMarkdown() {
@@ -1884,6 +2000,9 @@
       if (window.AuralStudio && window.AuralStudio.handleMidiInput) {
         window.AuralStudio.handleMidiInput(midi);
       }
+      if (window.ChapterWorkbook && window.ChapterWorkbook.handleMidiInput) {
+        window.ChapterWorkbook.handleMidiInput(midi);
+      }
       if (window.LaitzWorkbench && window.LaitzWorkbench.handleLiveMidiInput) {
         window.LaitzWorkbench.handleLiveMidiInput(midi, isFromMidi, heldSet);
       }
@@ -2028,6 +2147,7 @@
         hideTermPopover();
         closeLightbox();
         closeNotesDrawer();
+        closeWorkbookDrawer();
         closeMobileSidebar();
         document.getElementById("midi-modal").classList.add("hidden");
         document.getElementById("shortcuts-modal").classList.add("hidden");
@@ -2080,6 +2200,10 @@
         document.getElementById("btn-sidebar-toggle").click();
       } else if (e.key.toLowerCase() === "p") {
         window.LaitzApp.togglePiano();
+      } else if (e.key.toLowerCase() === "e" && state.view === "reader") {
+        const wd = document.getElementById("workbook-drawer");
+        if (wd && wd.classList.contains("hidden")) openWorkbookDrawer();
+        else closeWorkbookDrawer();
       } else if (e.key.toLowerCase() === "n" && state.view === "reader") {
         const d = document.getElementById("notes-drawer");
         if (d.classList.contains("hidden")) openNotesDrawer();
@@ -2300,7 +2424,17 @@
       if (e.target.id === "lightbox" || e.target.id === "lightbox-stage") closeLightbox();
     };
 
-    // Floating tools (Notes, Mini-TOC, Back to Top)
+    // Floating tools (Workbook, Notes, Mini-TOC, Back to Top)
+    document.getElementById("fab-workbook").onclick = () => {
+      const wd = document.getElementById("workbook-drawer");
+      if (wd.classList.contains("hidden")) openWorkbookDrawer();
+      else closeWorkbookDrawer();
+    };
+    document.getElementById("btn-workbook-close").onclick = closeWorkbookDrawer;
+    document.getElementById("btn-workbook-jump-full").onclick = () => {
+      closeWorkbookDrawer();
+      scrollToId(`mount-workbook-${state.chapterId}`);
+    };
     document.getElementById("fab-notes").onclick = () => {
       const d = document.getElementById("notes-drawer");
       if (d.classList.contains("hidden")) openNotesDrawer();
