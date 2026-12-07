@@ -1023,6 +1023,7 @@
     let keyId = SATB_PRESETS[0].keyId;
     let recordingChordIdx = -1;
     let captureBuf = [];
+    let voiceEnabled = [true, true, true, true]; // S, A, T, B Solo/Mute
 
     activeSatbMidiHandler = (midi, isFromMidi, heldSet) => {
       if (recordingChordIdx < 0 || !container.isConnected) return;
@@ -1058,6 +1059,13 @@
           </select>
           ${SATB_PRESETS.map((p, i) => `<button class="preset-pill" data-satb-preset="${i}">${p.name}</button>`).join("")}
           <button class="lab-btn primary" id="satb-play-all">▶ 试听整段四部和声</button>
+        </div>
+
+        <div class="solo-mute-bar">
+          <span>分声部独奏 / 静音：</span>
+          ${VOICE_NAMES.map((vn, vi) => `<label><input type="checkbox" data-satb-vchk="${vi}" ${voiceEnabled[vi] ? "checked" : ""} /> ${vn}</label>`).join("")}
+          <button class="piano-ctrl-btn" id="satb-outer-only">仅听外声部 (S+B)</button>
+          <button class="piano-ctrl-btn" id="satb-all-voices">全部声部</button>
         </div>
 
         ${
@@ -1166,10 +1174,23 @@
           render();
         };
       });
+      container.querySelectorAll("[data-satb-vchk]").forEach((chk) => {
+        chk.onchange = (e) => {
+          voiceEnabled[parseInt(chk.dataset.satbVchk, 10)] = e.target.checked;
+        };
+      });
+      const outerBtn = container.querySelector("#satb-outer-only");
+      if (outerBtn) outerBtn.onclick = () => { voiceEnabled = [true, false, false, true]; render(); };
+      const allVBtn = container.querySelector("#satb-all-voices");
+      if (allVBtn) allVBtn.onclick = () => { voiceEnabled = [true, true, true, true]; render(); };
+
+      const filterEnabledNotes = (ch) => ch.filter((_, vi) => voiceEnabled[vi]);
+
       container.querySelectorAll("[data-satb-play-one]").forEach((b) => {
         b.onclick = () => {
           const ci = parseInt(b.dataset.satbPlayOne, 10);
-          if (window.MusicAudio) window.MusicAudio.playChord(chords[ci], 1.15, 0, 0.26);
+          const notes = filterEnabledNotes(chords[ci]);
+          if (window.MusicAudio && notes.length) window.MusicAudio.playChord(notes, 1.15, 0, 0.26);
         };
       });
       const playAll = container.querySelector("#satb-play-all");
@@ -1180,8 +1201,11 @@
           const rate = window.MusicAudio.playbackRate || 1;
           const stepMs = Math.round(1150 / rate);
           chords.forEach((ch, idx) => {
+            const notes = filterEnabledNotes(ch);
             window.MusicAudio.activeTimers.push(
-              setTimeout(() => window.MusicAudio.playChord(ch, 1.05 / rate, 0, 0.26), idx * stepMs)
+              setTimeout(() => {
+                if (notes.length) window.MusicAudio.playChord(notes, 1.05 / rate, 0, 0.26);
+              }, idx * stepMs)
             );
           });
         };
@@ -1518,25 +1542,30 @@
     render();
   }
 
-  // ================= UNIFIED 4-TAB CONSERVATORY WORKBENCH =================
+  // ================= UNIFIED 8-TAB CONSERVATORY STUDIO =================
   function mountConservatoryWorkbench(container, defaultTab = "satb") {
     if (!container) return;
-    let tab = defaultTab; // "satb" | "ear" | "midi" | "posttonal"
+    let tab = defaultTab;
 
     function renderShell() {
       container.innerHTML = `
         <div class="lab-card workbench-card">
           <div class="wb-head">
             <div>
-              <span class="lab-badge">音乐学院实操工坊 · 4 合 1</span>
-              <h3>四部和声检错 · 无限练耳 · MIDI 实弹闯关 · 集合与十二音矩阵</h3>
+              <span class="lab-badge">音乐学院综合实操中心 · 8 合 1 专业工坊</span>
+              <h3>对位写作 · 数字低音 · SATB 检错 · 视唱练耳 · 两层次曲式 · 12 调键盘和声 · 集合矩阵</h3>
             </div>
-            <div class="seg-control wb-master-tabs">
-              <button class="seg-btn ${tab === "satb" ? "active" : ""}" data-cw-tab="satb">🎼 SATB 检错</button>
-              <button class="seg-btn ${tab === "ear" ? "active" : ""}" data-cw-tab="ear">🎧 无限练耳</button>
-              <button class="seg-btn ${tab === "midi" ? "active" : ""}" data-cw-tab="midi">🎹 MIDI 闯关</button>
-              <button class="seg-btn ${tab === "posttonal" ? "active" : ""}" data-cw-tab="posttonal">🔢 集合/矩阵</button>
-            </div>
+          </div>
+          <div class="seg-control wb-master-tabs" style="margin-bottom:16px;">
+            <button class="seg-btn ${tab === "cp" ? "active" : ""}" data-cw-tab="cp">🎶 严格对位</button>
+            <button class="seg-btn ${tab === "fb" ? "active" : ""}" data-cw-tab="fb">✍️ 数字低音/配和声</button>
+            <button class="seg-btn ${tab === "satb" ? "active" : ""}" data-cw-tab="satb">🎼 SATB 检错</button>
+            <button class="seg-btn ${tab === "aural" ? "active" : ""}" data-cw-tab="aural">🎯 音级与听写</button>
+            <button class="seg-btn ${tab === "ear" ? "active" : ""}" data-cw-tab="ear">🎧 和声练耳</button>
+            <button class="seg-btn ${tab === "form" ? "active" : ""}" data-cw-tab="form">🧩 两层次/曲式</button>
+            <button class="seg-btn ${tab === "kh" ? "active" : ""}" data-cw-tab="kh">🎹 12调键盘和声</button>
+            <button class="seg-btn ${tab === "midi" ? "active" : ""}" data-cw-tab="midi">📡 MIDI 闯关</button>
+            <button class="seg-btn ${tab === "posttonal" ? "active" : ""}" data-cw-tab="posttonal">🔢 集合/矩阵</button>
           </div>
           <div id="cw-body"></div>
         </div>
@@ -1550,8 +1579,13 @@
       });
 
       const body = container.querySelector("#cw-body");
-      if (tab === "satb") mountSATBChecker(body);
+      if (tab === "cp" && window.LaitzPedagogy) window.LaitzPedagogy.mountCounterpointLab(body);
+      else if (tab === "fb" && window.LaitzPedagogy) window.LaitzPedagogy.mountFiguredBassLab(body);
+      else if (tab === "satb") mountSATBChecker(body);
+      else if (tab === "aural" && window.LaitzPedagogy) window.LaitzPedagogy.mountAuralSkillsLab(body);
       else if (tab === "ear") mountEarTrainer(body);
+      else if (tab === "form" && window.LaitzPedagogy) window.LaitzPedagogy.mountAnalysisFormLab(body);
+      else if (tab === "kh" && window.LaitzPedagogy) window.LaitzPedagogy.mountKeyboardHarmonyLab(body);
       else if (tab === "midi") mountMidiChallenge(body);
       else mountPostTonalTools(body, "set");
     }

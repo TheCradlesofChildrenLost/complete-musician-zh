@@ -1407,3 +1407,67 @@ mark.search-jump-mark {
   .reader-section img.inline { filter: none !important; }
   a { color: #111111 !important; text-decoration: none !important; }
 }
+
+/* ================= CONSERVATORY PEDAGOGY LABS (COUNTERPOINT / FIGURED BASS / AURAL / FORM / 12-KEY) ================= */
+.solo-mute-bar {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+  padding: 8px 12px; margin-bottom: 12px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 9px;
+  font-size: 12.5px; color: var(--ink-muted);
+}
+.solo-mute-bar label {
+  display: inline-flex; align-items: center; gap: 4px; color: var(--ink); font-weight: 600; cursor: pointer;
+}
+.cp-bars-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 14px;
+}
+.sd-btn-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 8px;
+}
+.dict-slots {
+  display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px;
+}
+.dict-slot {
+  min-width: 68px; flex: 1; padding: 10px 8px; border-radius: 9px; text-align: center;
+  background: var(--surface); border: 1.5px solid var(--border);
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+}
+.dict-slot.ok { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
+.dict-slot.err { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.dict-slot-idx { font-size: 10.5px; color: var(--ink-muted); }
+.dict-slot strong { font-size: 18px; }
+.dict-ans-hint { font-size: 11px; font-weight: 700; }
+
+.tl-strip {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(132px, 1fr)); gap: 10px;
+}
+.tl-step-card {
+  text-align: left; padding: 12px 13px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--ink);
+  cursor: pointer; transition: all 0.14s;
+}
+.tl-step-card:hover { border-color: var(--accent); transform: translateY(-1px); }
+.tl-step-card.is-embellish { border-color: var(--gold); background: var(--gold-soft); }
+.tl-rn { font-family: var(--font-serif); font-size: 18px; font-weight: 700; color: var(--accent); margin-bottom: 4px; }
+.tl-tag { font-size: 12px; color: var(--ink-muted); line-height: 1.45; }
+
+.fm-timeline {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px;
+}
+.fm-seg-card {
+  background: var(--bg); border: 1.5px solid var(--border); border-radius: 10px; padding: 12px 14px;
+}
+.fm-seg-card.ok { border-color: var(--ok); background: var(--ok-soft); }
+.fm-seg-card.err { border-color: var(--accent); background: var(--accent-soft); }
+.fm-seg-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
+.fm-seg-desc { margin: 0 0 10px; font-size: 12.5px; color: var(--ink-muted); line-height: 1.5; }
+
+.kh-cof-bar { margin-bottom: 12px; }
+.kh-key-pills { display: flex; flex-wrap: wrap; gap: 6px; }
+.kh-key-btn {
+  border: 1px solid var(--border); background: var(--bg); color: var(--ink);
+  padding: 5px 11px; border-radius: 8px; font-size: 12.5px; font-weight: 700; cursor: pointer;
+}
+.kh-key-btn:hover { border-color: var(--accent); color: var(--accent); }
+.kh-key-btn.done { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
+.kh-key-btn.active { background: var(--accent) !important; border-color: var(--accent) !important; color: #fff !important; }

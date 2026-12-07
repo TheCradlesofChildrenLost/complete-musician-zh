@@ -349,6 +349,7 @@
       state,
       flashMastered: JSON.parse(localStorage.getItem("complete_musician_5e_zh_flash_mastered_v1") || "[]"),
       earStats: JSON.parse(localStorage.getItem("complete_musician_5e_zh_ear_stats_v1") || "null"),
+      khKeys: JSON.parse(localStorage.getItem("complete_musician_5e_zh_kh_keys_v1") || "[]"),
     };
     const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json;charset=utf-8" });
     const url = URL.createObjectURL(blob);
@@ -376,6 +377,9 @@
         }
         if (parsed.earStats && typeof parsed.earStats === "object") {
           localStorage.setItem("complete_musician_5e_zh_ear_stats_v1", JSON.stringify(parsed.earStats));
+        }
+        if (Array.isArray(parsed.khKeys)) {
+          localStorage.setItem("complete_musician_5e_zh_kh_keys_v1", JSON.stringify(parsed.khKeys));
         }
         applyPreferences();
         renderSidebar();
@@ -1079,7 +1083,10 @@
       .map((s) => `<div class="reader-section" id="${s.id}">${s.html}</div>`)
       .join("");
 
+    const showCpInline = ["ch2", "ch4", "ch10"].includes(ch.id);
+    const showFbInline = ["ch3", "ch9", "ch11", "ch12", "ch14"].includes(ch.id);
     const showSatbInline = ["ch5", "ch6", "ch7", "ch8", "ch23", "ch24"].includes(ch.id);
+    const showFormInline = ["ch15", "ch16", "ch20", "ch25", "ch26", "ch27"].includes(ch.id);
     const showPostTonalInline = ch.id === "ch31" || ch.id === "ch32";
 
     article.innerHTML = `
@@ -1111,7 +1118,10 @@
       ${sectionsHtml}
 
       ${ch.lab ? `<div class="lab-mount" id="mount-${ch.lab}"></div>` : ""}
+      ${showCpInline ? `<div class="lab-mount" id="mount-cp-inline"></div>` : ""}
+      ${showFbInline ? `<div class="lab-mount" id="mount-fb-inline"></div>` : ""}
       ${showSatbInline ? `<div class="lab-mount" id="mount-satb-inline"></div>` : ""}
+      ${showFormInline ? `<div class="lab-mount" id="mount-form-inline"></div>` : ""}
       ${showPostTonalInline ? `<div class="lab-mount" id="mount-posttonal-inline"></div>` : ""}
       ${ch.quiz ? `<div class="lab-mount" id="mount-${ch.quiz}"></div>` : ""}
 
@@ -1135,10 +1145,25 @@
     if (ch.lab) {
       window.LaitzLabs.mountLab(ch.lab, document.getElementById(`mount-${ch.lab}`));
     }
+    if (showCpInline && window.LaitzPedagogy) {
+      const h = document.getElementById("mount-cp-inline");
+      h.innerHTML = `<div class="lab-card"><div class="wb-head"><div><span class="lab-badge">本章配套实操 · 严格对位工坊</span><h3>二声部严格对位写作与判错台（1 / 2 / 4 类对位）</h3></div></div><div id="cp-inline-inner"></div></div>`;
+      window.LaitzPedagogy.mountCounterpointLab(h.querySelector("#cp-inline-inner"));
+    }
+    if (showFbInline && window.LaitzPedagogy) {
+      const h = document.getElementById("mount-fb-inline");
+      h.innerHTML = `<div class="lab-card"><div class="wb-head"><div><span class="lab-badge">本章配套实操 · 作业实战台</span><h3>数字低音实现 &amp; 给定旋律配和声</h3></div></div><div id="fb-inline-inner"></div></div>`;
+      window.LaitzPedagogy.mountFiguredBassLab(h.querySelector("#fb-inline-inner"));
+    }
     if (showSatbInline && window.LaitzWorkbench) {
       const satbHost = document.getElementById("mount-satb-inline");
-      satbHost.innerHTML = `<div class="lab-card"><div class="wb-head"><div><span class="lab-badge">本章配套实操 · SATB 检错</span><h3>四部和声声部进行实时检错器</h3></div></div><div id="satb-inline-inner"></div></div>`;
+      satbHost.innerHTML = `<div class="lab-card"><div class="wb-head"><div><span class="lab-badge">本章配套实操 · SATB 检错</span><h3>调性四部和声声部进行实时检错器（含分声部静音 &amp; 蓝牙 MIDI 录和弦）</h3></div></div><div id="satb-inline-inner"></div></div>`;
       window.LaitzWorkbench.mountSATBChecker(satbHost.querySelector("#satb-inline-inner"));
+    }
+    if (showFormInline && window.LaitzPedagogy) {
+      const h = document.getElementById("mount-form-inline");
+      h.innerHTML = `<div class="lab-card"><div class="wb-head"><div><span class="lab-badge">本章配套实操 · 两层次与曲式</span><h3>表层 vs. 骨干两层次对比 &amp; 曲式结构互动标注</h3></div></div><div id="form-inline-inner"></div></div>`;
+      window.LaitzPedagogy.mountAnalysisFormLab(h.querySelector("#form-inline-inner"));
     }
     if (showPostTonalInline && window.LaitzWorkbench) {
       window.LaitzWorkbench.mountPostTonalTools(

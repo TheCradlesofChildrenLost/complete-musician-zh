@@ -3,7 +3,7 @@
  * - Core shell (HTML/CSS/JS): Network-first with offline fallback (instant updates on deploy)
  * - Heavy static assets (1,006 score PNGs & 37 lazy chapter JS chunks): Cache-first for offline speed
  */
-const CACHE_NAME = "complete-musician-5e-zh-v4";
+const CACHE_NAME = "complete-musician-5e-zh-v5";
 const CORE_SHELL = [
   "./",
   "./index.html",
@@ -15,6 +15,7 @@ const CORE_SHELL = [
   "./js/audio-engine.js",
   "./js/midi-engine.js",
   "./js/interactives.js",
+  "./js/pedagogy-labs.js",
   "./js/study-workbench.js",
   "./js/app.js",
 ];
