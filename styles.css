@@ -1167,3 +1167,120 @@ body.piano-open .now-playing-bar { bottom: 204px; }
   .glossary-search-row { flex-wrap: wrap; }
   .now-playing-bar { left: 12px; right: 72px; bottom: 16px; }
 }
+
+/* ================= LIVE GRAND STAFF, DEMO KEY ILLUMINATION & MUSIC-STAND MODE ================= */
+.piano-stage-flex {
+  display: flex; align-items: stretch; gap: 12px; max-width: 1120px; margin: 0 auto;
+}
+.piano-live-staff {
+  width: 184px; flex-shrink: 0;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 8px;
+  display: grid; place-items: center; padding: 2px;
+}
+.piano-stage-flex .piano-keys-stage { flex: 1; margin: 0; max-width: none; }
+.mini-grand-staff { width: 100%; height: 124px; display: block; }
+.gs-line { stroke: var(--ink-muted); stroke-width: 1; opacity: 0.7; }
+.gs-bar { stroke: var(--ink); stroke-width: 1.5; }
+.gs-ledger { stroke: var(--ink-muted); stroke-width: 1.2; }
+.gs-clef { fill: var(--ink); font-family: Georgia, serif; }
+.gs-clef.treble { font-size: 38px; }
+.gs-clef.bass { font-size: 28px; }
+.gs-note { fill: var(--accent); }
+.gs-stem { stroke: var(--ink); stroke-width: 1.5; }
+.gs-acc { fill: var(--accent); font-size: 13px; font-weight: 700; }
+
+.piano-ctrl-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+.piano-key { touch-action: manipulation; }
+.piano-key.demo-lit.white-key { background: #fbe1b6 !important; border-color: var(--gold) !important; }
+.piano-key.demo-lit.black-key { background: var(--gold) !important; color: #fff !important; }
+
+/* iPad / Piano Music-Stand Mode */
+body.stand-mode .sidebar { margin-left: -304px; }
+body.stand-mode .reader-article { max-width: 1080px; }
+body.stand-mode .piano-keys-stage { height: 162px; }
+body.stand-mode .mini-grand-staff { height: 154px; }
+body.stand-mode .white-key { font-size: 12px; padding-bottom: 10px; }
+body.stand-mode .btn-audio-demo,
+body.stand-mode .btn-zoom-score,
+body.stand-mode .lab-btn { padding: 8px 15px; font-size: 14px; }
+body.stand-mode.piano-open .floating-tools,
+body.stand-mode.piano-open .now-playing-bar { bottom: 244px; }
+
+.profile-btn-row { display: flex; gap: 6px; }
+.chapter-loading-box {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  padding: 54px 24px; text-align: center; color: var(--ink-muted); font-size: 14.5px;
+}
+
+/* ================= SATB CHECKER, INFINITE EAR TRAINER & MIDI CHALLENGE ================= */
+.wb-master-tabs { flex-wrap: wrap; }
+.satb-staff-box {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+  padding: 10px; margin-bottom: 14px; overflow-x: auto;
+}
+.satb-staff-svg { width: 100%; max-width: 560px; height: auto; display: block; margin: 0 auto; }
+.satb-err-line { stroke: #d93025; stroke-width: 2.5; stroke-dasharray: 5 3; }
+.satb-warn-line { stroke: var(--gold); stroke-width: 2; stroke-dasharray: 4 3; }
+.satb-ch-lbl { font-size: 11px; fill: var(--ink-muted); font-weight: 700; }
+
+.satb-editor-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 14px;
+}
+.satb-col {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 10px;
+}
+.satb-col-head {
+  display: flex; justify-content: space-between; align-items: center;
+  margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--border); font-size: 13px;
+}
+.satb-voice-row {
+  display: flex; align-items: center; justify-content: space-between; gap: 4px; margin-bottom: 6px; font-size: 12px;
+}
+.satb-v-lbl { color: var(--ink-muted); font-weight: 600; min-width: 44px; }
+.satb-step-btn {
+  width: 24px; height: 24px; border-radius: 6px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--ink); font-weight: 700; cursor: pointer;
+}
+.satb-step-btn:hover { border-color: var(--accent); color: var(--accent); }
+.satb-pitch-val { font-family: ui-monospace, SFMono-Regular, monospace; font-weight: 700; min-width: 34px; text-align: center; }
+
+.satb-report {
+  border-radius: 10px; padding: 12px 15px; border: 1px solid var(--border); font-size: 13.5px;
+}
+.satb-report.ok { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); font-weight: 600; }
+.satb-report.has-err { background: var(--accent-soft); border-color: var(--accent); color: var(--ink); }
+.satb-report-head { font-weight: 700; }
+.satb-issue-list { margin: 8px 0 0; padding-left: 18px; }
+.satb-issue-list li { margin-bottom: 4px; font-size: 13px; }
+.satb-issue-list li.err { color: var(--accent); font-weight: 600; }
+.satb-issue-list li.warn { color: var(--gold); }
+
+.ear-stats-bar {
+  display: flex; flex-wrap: wrap; gap: 16px; padding: 10px 14px;
+  background: var(--bg); border: 1px solid var(--border); border-radius: 9px;
+  font-size: 13px; color: var(--ink-muted); margin-bottom: 14px;
+}
+.ear-stats-bar strong { color: var(--accent); }
+.ear-start-box, .ear-q-box {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 10px; padding: 18px;
+}
+.ear-start-box { text-align: center; }
+.ear-start-box p { margin: 0 0 14px; color: var(--ink-muted); font-size: 14px; }
+.ear-q-head {
+  display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px;
+}
+.ear-opts-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+.mc-target-title { font-size: 17px; margin-bottom: 12px; color: var(--ink); }
+.mc-target-title strong { color: var(--accent); }
+.mc-progress-pills { display: flex; gap: 8px; flex-wrap: wrap; }
+.mc-pc-pill {
+  padding: 5px 12px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--ink-muted); font-weight: 700; font-size: 13px;
+}
+.mc-pc-pill.hit { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+
+@media (max-width: 920px) {
+  .piano-live-staff { display: none; }
+  .satb-editor-grid { grid-template-columns: repeat(2, 1fr); }
+  .ear-opts-grid { grid-template-columns: 1fr; }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "全面音乐家（第 5 版）· 中文交互式乐理学习站",
+  "short_name": "全面音乐家 5e",
+  "description": "《全面音乐家（第 5 版）》全本中文交互式乐理学习站：35 单元教材正文、1,006 幅高清谱例、Web Audio 示范、四部和声检错、无限练耳、501 条标准术语闪卡与蓝牙 MIDI 键盘联动。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#faf7f2",
+  "theme_color": "#8b1e24",
+  "icons": [
+    {
+      "src": "favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

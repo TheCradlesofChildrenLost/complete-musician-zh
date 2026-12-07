@@ -43,6 +43,7 @@
     widthMode: "normal", // normal | wide
     dimScores: true,
     focusMode: false,
+    standMode: false,
     audioRate: 1,
     volume: 72,
   };
@@ -139,6 +140,41 @@
     return BOOK.chapters.find((c) => c.id === id) || BOOK.chapters[0];
   }
 
+  // ================= PER-CHAPTER LAZY LOADER (WORKS ON HTTPS:// AND FILE://) =================
+  const chapterLoadPromises = new Map();
+  let chapterRenderSeq = 0;
+
+  function loadChapterSections(chId) {
+    window.__CM_CHAPTER_CACHE__ = window.__CM_CHAPTER_CACHE__ || {};
+    if (window.__CM_CHAPTER_CACHE__[chId]) {
+      return Promise.resolve(window.__CM_CHAPTER_CACHE__[chId].sections);
+    }
+    if (chapterLoadPromises.has(chId)) {
+      return chapterLoadPromises.get(chId);
+    }
+    const p = new Promise((resolve, reject) => {
+      const sc = document.createElement("script");
+      sc.src = `data/chapters/${chId}.js`;
+      sc.async = true;
+      sc.onload = () => {
+        const entry = window.__CM_CHAPTER_CACHE__ && window.__CM_CHAPTER_CACHE__[chId];
+        if (entry && entry.sections) resolve(entry.sections);
+        else reject(new Error(`Chapter payload missing for ${chId}`));
+      };
+      sc.onerror = () => reject(new Error(`Failed to load data/chapters/${chId}.js`));
+      document.head.appendChild(sc);
+    });
+    chapterLoadPromises.set(chId, p);
+    return p;
+  }
+
+  function prefetchChapter(chId) {
+    if (!chId) return;
+    window.__CM_CHAPTER_CACHE__ = window.__CM_CHAPTER_CACHE__ || {};
+    if (window.__CM_CHAPTER_CACHE__[chId] || chapterLoadPromises.has(chId)) return;
+    loadChapterSections(chId).catch(() => {});
+  }
+
   function buildSearchIndex() {
     if (searchPlainIndex.length > 0) return;
     for (const ch of BOOK.chapters) {
@@ -149,7 +185,7 @@
           chTitle: ch.title,
           secId: s.id,
           secTitle: s.title,
-          plain: stripHtml(s.html),
+          plain: s.plain !== undefined ? s.plain : stripHtml(s.html || ""),
         });
       }
     }
@@ -167,6 +203,7 @@
     root.style.setProperty("--reader-max-width", WIDTH_MODES[state.widthMode] || WIDTH_MODES.normal);
 
     document.body.classList.toggle("focus-mode", !!state.focusMode);
+    document.body.classList.toggle("stand-mode", !!state.standMode);
 
     // Sync audio engine
     if (window.MusicAudio) {
@@ -198,6 +235,54 @@
     if (chkDim) chkDim.checked = !!state.dimScores;
     const chkFocus = document.getElementById("chk-focus-mode");
     if (chkFocus) chkFocus.checked = !!state.focusMode;
+    const chkStand = document.getElementById("chk-stand-mode");
+    if (chkStand) chkStand.checked = !!state.standMode;
+  }
+
+  function exportLearningProfile() {
+    const bundle = {
+      schema: "complete_musician_5e_zh_backup_v1",
+      exportedAt: new Date().toISOString(),
+      state,
+      flashMastered: JSON.parse(localStorage.getItem("complete_musician_5e_zh_flash_mastered_v1") || "[]"),
+      earStats: JSON.parse(localStorage.getItem("complete_musician_5e_zh_ear_stats_v1") || "null"),
+    };
+    const blob = new Blob([JSON.stringify(bundle, null, 2)], { type: "application/json;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `全面音乐家_学习档案_${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast("✓ 已导出全量学习档案（进度 / 笔记 / 测验 / 闪卡）");
+  }
+
+  function importLearningProfile(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const parsed = JSON.parse(String(reader.result || ""));
+        if (!parsed || !parsed.state) throw new Error("格式无效");
+        state = Object.assign(state, parsed.state);
+        saveState();
+        if (Array.isArray(parsed.flashMastered)) {
+          localStorage.setItem("complete_musician_5e_zh_flash_mastered_v1", JSON.stringify(parsed.flashMastered));
+        }
+        if (parsed.earStats && typeof parsed.earStats === "object") {
+          localStorage.setItem("complete_musician_5e_zh_ear_stats_v1", JSON.stringify(parsed.earStats));
+        }
+        applyPreferences();
+        renderSidebar();
+        openChapter(state.chapterId);
+        showToast("✓ 已成功导入恢复全部学习进度、笔记与成绩！");
+      } catch (_) {
+        showToast("✕ 导入失败：请选择本学习站导出的 .json 档案文件");
+      }
+    };
+    reader.readAsText(file, "utf-8");
   }
 
   function setupSettingsPopover() {
@@ -259,6 +344,22 @@
       state.focusMode = e.target.checked;
       saveState();
       applyPreferences();
+    };
+    document.getElementById("chk-stand-mode").onchange = (e) => {
+      state.standMode = e.target.checked;
+      saveState();
+      applyPreferences();
+      if (state.standMode) {
+        setPianoOpen(true);
+        showToast("🎹 已开启 iPad 琴架大键演奏模式");
+      }
+    };
+    document.getElementById("btn-export-profile").onclick = exportLearningProfile;
+    const impInput = document.getElementById("input-import-profile");
+    document.getElementById("btn-import-profile").onclick = () => impInput.click();
+    impInput.onchange = (e) => {
+      importLearningProfile(e.target.files && e.target.files[0]);
+      e.target.value = "";
     };
     document.getElementById("btn-open-shortcuts").onclick = () => {
       pop.classList.add("hidden");
@@ -561,7 +662,7 @@
   function renderLabsHub() {
     if (!postTonalHubMounted && window.LaitzWorkbench) {
       postTonalHubMounted = true;
-      window.LaitzWorkbench.mountPostTonalTools(document.getElementById("labs-posttonal-workbench"), "set");
+      window.LaitzWorkbench.mountConservatoryWorkbench(document.getElementById("labs-posttonal-workbench"), "satb");
     }
     const pillsWrap = document.getElementById("labs-part-pills");
     const jumpWrap = document.getElementById("labs-jump-strip");
@@ -605,10 +706,11 @@
     });
   }
 
-  // ================= READER RENDERER =================
+  // ================= READER RENDERER (ASYNC LAZY PER-CHAPTER LOADER) =================
   function openChapter(chId, anchorId = null) {
     const chIdx = BOOK.chapters.findIndex((c) => c.id === chId);
     const ch = BOOK.chapters[chIdx >= 0 ? chIdx : 0];
+    const reqSeq = ++chapterRenderSeq;
 
     // Save previous chapter scroll position
     if (state.chapterId && state.chapterId !== ch.id && state.view === "reader") {
@@ -619,7 +721,7 @@
     activeSectionId = ch.sections[0] ? ch.sections[0].id : null;
     saveState();
 
-    // Sync clean URL hash for shareable chapter links (works seamlessly on GitHub Pages)
+    // Sync clean URL hash for shareable chapter links
     const targetHash = anchorId ? `#${ch.id}/${anchorId}` : `#${ch.id}`;
     if (window.location.hash !== targetHash && window.history && window.history.replaceState) {
       try {
@@ -627,6 +729,31 @@
       } catch (_) {}
     }
 
+    renderSidebar();
+    renderMiniToc(ch);
+    syncNotesDrawerToChapter();
+
+    const article = document.getElementById("reader-article");
+    const cached = window.__CM_CHAPTER_CACHE__ && window.__CM_CHAPTER_CACHE__[ch.id];
+    if (!cached) {
+      article.innerHTML = `<div class="chapter-loading-box">正在按需加载 <strong>${escapeHtml(ch.code)} · ${escapeHtml(ch.title)}</strong>…</div>`;
+    }
+
+    loadChapterSections(ch.id)
+      .then((loadedSections) => {
+        if (reqSeq !== chapterRenderSeq) return;
+        renderLoadedChapter(ch, chIdx, loadedSections, anchorId);
+        // Quietly prefetch next chapter during idle time for 0ms paging!
+        const nextCh = chIdx < BOOK.chapters.length - 1 ? BOOK.chapters[chIdx + 1] : null;
+        if (nextCh) setTimeout(() => prefetchChapter(nextCh.id), 700);
+      })
+      .catch(() => {
+        if (reqSeq !== chapterRenderSeq) return;
+        article.innerHTML = `<div class="chapter-loading-box">加载本章节失败，请检查网络连接后刷新重试。</div>`;
+      });
+  }
+
+  function renderLoadedChapter(ch, chIdx, loadedSections, anchorId) {
     const isRead = state.readChapters.includes(ch.id);
     const isStar = (state.bookmarks || []).includes(ch.id);
     const hasNote = !!(state.notes && state.notes[ch.id] && state.notes[ch.id].trim());
@@ -634,17 +761,17 @@
     const prevCh = chIdx > 0 ? BOOK.chapters[chIdx - 1] : null;
     const nextCh = chIdx < BOOK.chapters.length - 1 ? BOOK.chapters[chIdx + 1] : null;
 
-    // Quick chapter stats (reading time, scores, audio demos)
-    const fullHtml = ch.sections.map((s) => s.html).join("");
-    const textChars = stripHtml(fullHtml).length;
-    const estMin = Math.max(2, Math.round(textChars / 380));
-    const scoreCount = (fullHtml.match(/<img[^>]*class="[^"]*scaled[^"]*"/g) || []).length;
-    const demoCount = (fullHtml.match(/class="btn-audio-demo"/g) || []).length;
+    const estMin = (ch.stats && ch.stats.estMin) || 8;
+    const scoreCount = (ch.stats && ch.stats.scoreCount) || 0;
+    const demoCount = (ch.stats && ch.stats.demoCount) || 0;
 
     const article = document.getElementById("reader-article");
-    const sectionsHtml = ch.sections
+    const sectionsHtml = loadedSections
       .map((s) => `<div class="reader-section" id="${s.id}">${s.html}</div>`)
       .join("");
+
+    const showSatbInline = ["ch5", "ch6", "ch7", "ch8", "ch23", "ch24"].includes(ch.id);
+    const showPostTonalInline = ch.id === "ch31" || ch.id === "ch32";
 
     article.innerHTML = `
       <div class="chapter-hero-banner">
@@ -674,7 +801,8 @@
       ${sectionsHtml}
 
       ${ch.lab ? `<div class="lab-mount" id="mount-${ch.lab}"></div>` : ""}
-      ${ch.id === "ch31" || ch.id === "ch32" ? `<div class="lab-mount" id="mount-posttonal-inline"></div>` : ""}
+      ${showSatbInline ? `<div class="lab-mount" id="mount-satb-inline"></div>` : ""}
+      ${showPostTonalInline ? `<div class="lab-mount" id="mount-posttonal-inline"></div>` : ""}
       ${ch.quiz ? `<div class="lab-mount" id="mount-${ch.quiz}"></div>` : ""}
 
       <div class="chapter-pager">
@@ -693,11 +821,16 @@
       }
     });
 
-    // Mount chapter lab, optional post-tonal workbench & quiz
+    // Mount chapter lab, optional SATB / post-tonal workbench & quiz
     if (ch.lab) {
       window.LaitzLabs.mountLab(ch.lab, document.getElementById(`mount-${ch.lab}`));
     }
-    if ((ch.id === "ch31" || ch.id === "ch32") && window.LaitzWorkbench) {
+    if (showSatbInline && window.LaitzWorkbench) {
+      const satbHost = document.getElementById("mount-satb-inline");
+      satbHost.innerHTML = `<div class="lab-card"><div class="wb-head"><div><span class="lab-badge">本章配套实操 · SATB 检错</span><h3>四部和声声部进行实时检错器</h3></div></div><div id="satb-inline-inner"></div></div>`;
+      window.LaitzWorkbench.mountSATBChecker(satbHost.querySelector("#satb-inline-inner"));
+    }
+    if (showPostTonalInline && window.LaitzWorkbench) {
       window.LaitzWorkbench.mountPostTonalTools(
         document.getElementById("mount-posttonal-inline"),
         ch.id === "ch32" ? "matrix" : "set"
@@ -1385,6 +1518,11 @@
     scrollToQuiz(quizId) {
       scrollToId(quizId.startsWith("mount-") ? quizId : `mount-${quizId}`);
     },
+    onPianoInput(midi, isFromMidi, heldSet) {
+      if (window.LaitzWorkbench && window.LaitzWorkbench.handleLiveMidiInput) {
+        window.LaitzWorkbench.handleLiveMidiInput(midi, isFromMidi, heldSet);
+      }
+    },
     recordQuizScore(quizId, right, total) {
       if (!state.quizScores) state.quizScores = {};
       const prev = state.quizScores[quizId];
@@ -1805,6 +1943,11 @@
     if (!openFromHash()) {
       openChapter(state.chapterId);
       if (state.view !== "reader") switchView(state.view);
+    }
+
+    // Register PWA Service Worker for offline practice-room caching (HTTPS / localhost)
+    if ("serviceWorker" in navigator && (window.location.protocol === "https:" || window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
     }
   }
 

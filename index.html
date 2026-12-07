@@ -3,8 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="description" content="《全面音乐家（第 5 版）》全本中文交互式乐理学习站：35 单元教材正文、1,006 幅高清谱例、251 段 Web Audio 示范、35 个乐理实验室、501 条大陆音乐学院标准术语库与蓝牙 MIDI 键盘联动。" />
+  <meta name="theme-color" content="#8b1e24" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="description" content="《全面音乐家（第 5 版）》全本中文交互式乐理学习站：35 单元教材正文、1,006 幅高清谱例、405 段 Web Audio 示范、35 个乐理实验室、四部和声检错器、无限练耳、501 条大陆音乐学院标准术语库与蓝牙 MIDI 键盘联动。" />
   <link rel="icon" type="image/svg+xml" href="favicon.svg" />
+  <link rel="manifest" href="manifest.json" />
   <title>全面音乐家（第 5 版）· 中文交互式乐理学习站</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
@@ -104,6 +108,19 @@
         <input type="checkbox" id="chk-focus-mode" />
         <span>专注模式（收起目录并简化界面）</span>
       </label>
+      <label class="settings-switch">
+        <input type="checkbox" id="chk-stand-mode" />
+        <span>🎹 iPad / 琴架模式（大号触控琴键 + 宽屏看谱）</span>
+      </label>
+    </div>
+
+    <div class="settings-group" style="margin-bottom:10px;">
+      <div class="settings-label">跨设备学习档案备份（进度/笔记/测验/闪卡）</div>
+      <div class="profile-btn-row">
+        <button id="btn-export-profile" class="lab-btn" style="flex:1;">⬇ 导出备份 (.json)</button>
+        <button id="btn-import-profile" class="lab-btn" style="flex:1;">⬆ 导入恢复</button>
+        <input type="file" id="input-import-profile" accept="application/json,.json" class="hidden" />
+      </div>
     </div>
 
     <div class="settings-foot">
@@ -381,8 +398,8 @@
   <!-- Toast Feedback Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <!-- Offline Data Bundles & App Scripts (works via file:// and http://) -->
-  <script src="data/book-data.js"></script>
+  <!-- Lightweight Index + Lazy Per-Chapter Bundles (works via file:// and https://) -->
+  <script src="data/book-index.js"></script>
   <script src="data/glossary-data.js"></script>
   <script src="js/audio-engine.js"></script>
   <script src="js/midi-engine.js"></script>

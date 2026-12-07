@@ -22,13 +22,27 @@
       this.activeTimers = [];
       this.rhythmTimer = null;
       this.masterGain = null;
+      this.dryBus = null;
       this.masterVolume = 0.72;
       this.playbackRate = 1.0; // 0.75 / 1.0 / 1.25 for demo listening
+      this._noteListeners = [];
       // Real-time polyphonic MIDI voice management
       this.activeVoices = new Map(); // midi -> { stop(), released }
       this.sustainPedal = false;
       this.sustainedNotes = new Set();
       this.midiLocalSound = true; // Can mute when digital piano has its own speakers
+    }
+
+    onNoteEvent(cb) {
+      if (typeof cb === "function") this._noteListeners.push(cb);
+    }
+
+    _emitNote(evt) {
+      for (const cb of this._noteListeners) {
+        try {
+          cb(evt);
+        } catch (_) {}
+      }
     }
 
     setMasterVolume(vol) {
@@ -43,13 +57,50 @@
       if (r >= 0.5 && r <= 2.0) this.playbackRate = r;
     }
 
+    _buildRoomImpulse(ctx, seconds = 1.35, decay = 2.8) {
+      const rate = ctx.sampleRate;
+      const len = Math.floor(rate * seconds);
+      const buf = ctx.createBuffer(2, len, rate);
+      for (let ch = 0; ch < 2; ch++) {
+        const data = buf.getChannelData(ch);
+        let lp = 0;
+        for (let i = 0; i < len; i++) {
+          const env = Math.pow(1 - i / len, decay);
+          const white = Math.random() * 2 - 1;
+          lp = lp * 0.72 + white * 0.28; // warm wooden room damping
+          data[i] = lp * env * 0.65;
+        }
+      }
+      return buf;
+    }
+
     ensureContext() {
       if (!this.ctx) {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         this.ctx = new AudioCtx();
         this.masterGain = this.ctx.createGain();
         this.masterGain.gain.value = this.masterVolume;
+
+        const comp = this.ctx.createDynamicsCompressor();
+        comp.threshold.value = -14;
+        comp.knee.value = 18;
+        comp.ratio.value = 4;
+        comp.connect(this.masterGain);
         this.masterGain.connect(this.ctx.destination);
+
+        this.dryBus = this.ctx.createGain();
+        this.dryBus.gain.value = 0.88;
+        this.dryBus.connect(comp);
+
+        try {
+          const convolver = this.ctx.createConvolver();
+          convolver.buffer = this._buildRoomImpulse(this.ctx);
+          const wetGain = this.ctx.createGain();
+          wetGain.gain.value = 0.19;
+          this.dryBus.connect(convolver);
+          convolver.connect(wetGain);
+          wetGain.connect(comp);
+        } catch (_) {}
       }
       if (this.ctx.state === "suspended") {
         this.ctx.resume();
@@ -130,17 +181,18 @@
 
       const oscs = [];
       const partials = [
-        { ratio: 1, type: "triangle", amp: 0.72 },
-        { ratio: 2, type: "sine", amp: 0.24 },
-        { ratio: 3, type: "sine", amp: 0.09 },
-        { ratio: 4, type: "sine", amp: 0.04 },
+        { ratio: 1, type: "triangle", amp: 0.62, detune: -1.4 },
+        { ratio: 1, type: "sine", amp: 0.28, detune: 1.5 },
+        { ratio: 2, type: "sine", amp: 0.22, detune: 1.2 },
+        { ratio: 3, type: "sine", amp: 0.085, detune: 2.1 },
+        { ratio: 4, type: "sine", amp: 0.035, detune: 2.8 },
       ];
       partials.forEach((p) => {
         const osc = ctx.createOscillator();
         const pg = ctx.createGain();
         osc.type = p.type;
         osc.frequency.setValueAtTime(freq * p.ratio, now);
-        if (p.ratio > 1) osc.detune.setValueAtTime(p.ratio * 0.7, now);
+        if (p.detune) osc.detune.setValueAtTime(p.detune, now);
         pg.gain.value = p.amp;
         osc.connect(pg);
         pg.connect(filter);
@@ -149,7 +201,7 @@
       });
 
       filter.connect(noteGain);
-      noteGain.connect(this.masterGain);
+      noteGain.connect(this.dryBus || this.masterGain);
 
       this.activeVoices.set(midi, { oscs, noteGain, released: false });
     }
@@ -213,10 +265,11 @@
       noteGain.gain.exponentialRampToValueAtTime(0.0008, now + duration + 0.12);
 
       const partials = [
-        { ratio: 1, type: "triangle", amp: 0.72 },
-        { ratio: 2, type: "sine", amp: 0.24 },
-        { ratio: 3, type: "sine", amp: 0.09 },
-        { ratio: 4, type: "sine", amp: 0.04 },
+        { ratio: 1, type: "triangle", amp: 0.62, detune: -1.4 },
+        { ratio: 1, type: "sine", amp: 0.28, detune: 1.5 },
+        { ratio: 2, type: "sine", amp: 0.22, detune: 1.2 },
+        { ratio: 3, type: "sine", amp: 0.085, detune: 2.1 },
+        { ratio: 4, type: "sine", amp: 0.035, detune: 2.8 },
       ];
 
       partials.forEach((p) => {
@@ -224,16 +277,24 @@
         const pg = ctx.createGain();
         osc.type = p.type;
         osc.frequency.setValueAtTime(freq * p.ratio, now);
-        if (p.ratio > 1) osc.detune.setValueAtTime(p.ratio * 0.8, now);
+        if (p.detune) osc.detune.setValueAtTime(p.detune, now);
         pg.gain.value = p.amp;
         osc.connect(pg);
         pg.connect(filter);
         osc.start(now);
-        osc.stop(now + duration + 0.15);
+        osc.stop(now + duration + 0.16);
       });
 
       filter.connect(noteGain);
-      noteGain.connect(this.masterGain);
+      noteGain.connect(this.dryBus || this.masterGain);
+
+      // Notify live keyboard & grand-staff visualizers
+      const fireVisual = () => this._emitNote({ midi, duration, source: "synth" });
+      if (delaySec > 0.01) {
+        this.activeTimers.push(setTimeout(fireVisual, Math.round(delaySec * 1000)));
+      } else {
+        fireVisual();
+      }
       return midi;
     }
 

@@ -646,9 +646,738 @@
     };
   }
 
+  // ================= SATB FOUR-PART VOICE-LEADING CHECKER (Ch 5–24) =================
+  const VOICE_NAMES = ["S 女高", "A 女低", "T 男高", "B 男低"];
+  const VOICE_RANGES = [
+    [60, 79], // S: C4..G5
+    [55, 74], // A: G3..D5
+    [48, 67], // T: C3..G4
+    [40, 62], // B: E2..D4
+  ];
+
+  const SATB_PRESETS = [
+    {
+      name: "✓ 标准乐句模型 I – IV – V⁷ – I",
+      chords: [
+        [72, 64, 55, 48], // C5 E4 G3 C3
+        [72, 65, 57, 53], // C5 F4 A3 F3
+        [71, 65, 55, 55], // B4 F4 G3 G3 (actually let's use G2=43 in bass!)
+        [72, 64, 55, 48],
+      ],
+    },
+    {
+      name: "✕ 错误示范（平行五/八度 + 超距）",
+      chords: [
+        [76, 67, 60, 48], // E5 G4 C4 C3
+        [77, 69, 62, 50], // F5 A4 D4 D3 (parallel P5 & P8!)
+        [79, 64, 55, 43], // G5 E4 G3 G2 (S-A = 15 > P8!)
+        [72, 64, 55, 48],
+      ],
+    },
+    {
+      name: "✓ 拿波里进行 i – N⁶ – V – i（c 小调）",
+      chords: [
+        [72, 63, 55, 48], // C5 Eb4 G3 C3
+        [73, 65, 56, 53], // Db5 F4 Ab3 F3 (N6)
+        [71, 62, 55, 55], // B4 D4 G3 G3 -> bass G2=43 below
+        [72, 63, 55, 48],
+      ],
+    },
+    {
+      name: "✓ 德国增六解决 i – Ger⁺⁶ – V⁶₄ – V（c 小调）",
+      chords: [
+        [72, 63, 55, 48], // C5 Eb4 G3 C3
+        [72, 66, 63, 56], // C5 F#4 Eb4 Ab3 (Ger+6)
+        [72, 67, 63, 55], // C5 G4 Eb4 G3 (cad 6/4)
+        [71, 67, 62, 55], // B4 G4 D4 G3 (V)
+      ],
+    },
+  ];
+  // Fix bass G2 (43) in presets 0 & 2 for textbook-perfect voice leading
+  SATB_PRESETS[0].chords[2] = [71, 65, 55, 43];
+  SATB_PRESETS[2].chords[2] = [71, 62, 55, 43];
+
+  function midiNameSimple(m) {
+    const oct = Math.floor(m / 12) - 1;
+    return `${PC_NAMES_SHARP[mod12(m)]}${oct}`;
+  }
+
+  function checkSATB(chords) {
+    const issues = []; // { type: "err"|"warn", chordIdx, voices: [v1, v2], msg }
+    const pairs = [
+      [0, 1], [0, 2], [0, 3],
+      [1, 2], [1, 3], [2, 3],
+    ];
+
+    for (let c = 0; c < chords.length; c++) {
+      const ch = chords[c];
+      // 1. Voice crossing & spacing
+      for (let v = 0; v < 3; v++) {
+        if (ch[v] < ch[v + 1]) {
+          issues.push({
+            type: "err",
+            chordIdx: c,
+            voices: [v, v + 1],
+            msg: `第 ${c + 1} 和弦：${VOICE_NAMES[v]} 低于 ${VOICE_NAMES[v + 1]}（声部交叉）`,
+          });
+        }
+      }
+      if (ch[0] - ch[1] > 12) {
+        issues.push({
+          type: "err",
+          chordIdx: c,
+          voices: [0, 1],
+          msg: `第 ${c + 1} 和弦：女高与女低间距超过八度（${ch[0] - ch[1]} 半音）`,
+        });
+      }
+      if (ch[1] - ch[2] > 12) {
+        issues.push({
+          type: "err",
+          chordIdx: c,
+          voices: [1, 2],
+          msg: `第 ${c + 1} 和弦：女低与男高间距超过八度（${ch[1] - ch[2]} 半音）`,
+        });
+      }
+      // 2. Vocal range check
+      for (let v = 0; v < 4; v++) {
+        const [lo, hi] = VOICE_RANGES[v];
+        if (ch[v] < lo || ch[v] > hi) {
+          issues.push({
+            type: "warn",
+            chordIdx: c,
+            voices: [v],
+            msg: `第 ${c + 1} 和弦：${VOICE_NAMES[v]}（${midiNameSimple(ch[v])}）超出常规人声音域（${midiNameSimple(lo)}–${midiNameSimple(hi)}）`,
+          });
+        }
+      }
+
+      // 3. Pairwise transitions c -> c+1
+      if (c < chords.length - 1) {
+        const nx = chords[c + 1];
+        // Voice overlap check
+        for (let v = 0; v < 3; v++) {
+          if (nx[v] < ch[v + 1] || nx[v + 1] > ch[v]) {
+            issues.push({
+              type: "warn",
+              chordIdx: c,
+              voices: [v, v + 1],
+              msg: `第 ${c + 1}→${c + 2} 和弦：${VOICE_NAMES[v]} 与 ${VOICE_NAMES[v + 1]} 发生声部超越（Voice Overlap）`,
+            });
+          }
+        }
+        for (const [v1, v2] of pairs) {
+          const d1 = nx[v1] - ch[v1];
+          const d2 = nx[v2] - ch[v2];
+          const iv1 = Math.abs(ch[v1] - ch[v2]) % 12;
+          const iv2 = Math.abs(nx[v1] - nx[v2]) % 12;
+          if (d1 === 0 && d2 === 0) continue; // static repetition allowed
+
+          const sameDir = (d1 > 0 && d2 > 0) || (d1 < 0 && d2 < 0);
+          const oppDir = (d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0);
+
+          if (iv1 === 7 && iv2 === 7 && sameDir) {
+            issues.push({
+              type: "err",
+              chordIdx: c,
+              voices: [v1, v2],
+              pairTransition: true,
+              msg: `第 ${c + 1}→${c + 2} 和弦：${VOICE_NAMES[v1]} 与 ${VOICE_NAMES[v2]} 出现【平行五度】`,
+            });
+          } else if (iv1 === 0 && iv2 === 0 && sameDir) {
+            issues.push({
+              type: "err",
+              chordIdx: c,
+              voices: [v1, v2],
+              pairTransition: true,
+              msg: `第 ${c + 1}→${c + 2} 和弦：${VOICE_NAMES[v1]} 与 ${VOICE_NAMES[v2]} 出现【平行八度 / 同度】`,
+            });
+          } else if (iv1 === 7 && iv2 === 7 && oppDir) {
+            issues.push({
+              type: "err",
+              chordIdx: c,
+              voices: [v1, v2],
+              pairTransition: true,
+              msg: `第 ${c + 1}→${c + 2} 和弦：${VOICE_NAMES[v1]} 与 ${VOICE_NAMES[v2]} 出现【反向五度】`,
+            });
+          } else if (iv1 === 0 && iv2 === 0 && oppDir) {
+            issues.push({
+              type: "err",
+              chordIdx: c,
+              voices: [v1, v2],
+              pairTransition: true,
+              msg: `第 ${c + 1}→${c + 2} 和弦：${VOICE_NAMES[v1]} 与 ${VOICE_NAMES[v2]} 出现【反向八度】`,
+            });
+          } else if (v1 === 0 && v2 === 3 && sameDir && (iv2 === 7 || iv2 === 0) && Math.abs(d1) > 2) {
+            issues.push({
+              type: "warn",
+              chordIdx: c,
+              voices: [0, 3],
+              pairTransition: true,
+              msg: `第 ${c + 1}→${c + 2} 和弦：外声部同向跳进进入${iv2 === 7 ? "五度" : "八度"}（隐伏${iv2 === 7 ? "五度" : "八度"}）`,
+            });
+          }
+        }
+      }
+    }
+    return issues;
+  }
+
+  function renderSATBGrandStaffSVG(chords, issues) {
+    const stepMap = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
+    const sharpMap = [0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0];
+    const trebleLines = [26, 36, 46, 56, 66];
+    const bassLines = [96, 106, 116, 126, 136];
+    const xs = [110, 210, 310, 410];
+
+    function voiceY(midi, vIdx) {
+      const oct = Math.floor(midi / 12) - 1;
+      const pc = mod12(midi);
+      const diat = oct * 7 + stepMap[pc];
+      const inTreble = vIdx <= 1; // S & A on treble, T & B on bass
+      return inTreble ? 66 - (diat - 30) * 5 : 136 - (diat - 18) * 5;
+    }
+
+    let svg = "";
+    trebleLines.forEach((y) => (svg += `<line x1="20" y1="${y}" x2="465" y2="${y}" class="gs-line"/>`));
+    bassLines.forEach((y) => (svg += `<line x1="20" y1="${y}" x2="465" y2="${y}" class="gs-line"/>`));
+    svg += `<line x1="20" y1="26" x2="20" y2="136" class="gs-bar"/>`;
+    svg += `<line x1="465" y1="26" x2="465" y2="136" class="gs-bar"/>`;
+    svg += `<text x="27" y="61" class="gs-clef treble">𝄞</text>`;
+    svg += `<text x="28" y="125" class="gs-clef bass">𝄢</text>`;
+
+    // Draw red error transition lines first
+    issues.forEach((is) => {
+      if (is.pairTransition && is.voices.length === 2) {
+        const c = is.chordIdx;
+        const [v1, v2] = is.voices;
+        const y1a = voiceY(chords[c][v1], v1);
+        const y1b = voiceY(chords[c + 1][v1], v1);
+        const y2a = voiceY(chords[c][v2], v2);
+        const y2b = voiceY(chords[c + 1][v2], v2);
+        const cls = is.type === "err" ? "satb-err-line" : "satb-warn-line";
+        svg += `<line x1="${xs[c]}" y1="${y1a}" x2="${xs[c + 1]}" y2="${y1b}" class="${cls}"/>`;
+        svg += `<line x1="${xs[c]}" y1="${y2a}" x2="${xs[c + 1]}" y2="${y2b}" class="${cls}"/>`;
+      }
+    });
+
+    // Draw 4 chords
+    chords.forEach((ch, c) => {
+      svg += `<text x="${xs[c]}" y="158" text-anchor="middle" class="satb-ch-lbl">和弦 ${c + 1}</text>`;
+      ch.forEach((m, v) => {
+        const y = voiceY(m, v);
+        const pc = mod12(m);
+        const stemUp = v === 0 || v === 2;
+        const x = xs[c];
+        // Ledger lines for Middle C4 (diat 28)
+        const oct = Math.floor(m / 12) - 1;
+        const diat = oct * 7 + stepMap[pc];
+        if (v <= 1 && diat <= 28) {
+          for (let d = 28; d >= diat; d -= 2) {
+            const ly = 66 - (d - 30) * 5;
+            svg += `<line x1="${x - 11}" y1="${ly}" x2="${x + 11}" y2="${ly}" class="gs-ledger"/>`;
+          }
+        } else if (v >= 2 && diat >= 28) {
+          for (let d = 28; d <= diat; d += 2) {
+            const ly = 136 - (d - 18) * 5;
+            svg += `<line x1="${x - 11}" y1="${ly}" x2="${x + 11}" y2="${ly}" class="gs-ledger"/>`;
+          }
+        }
+        if (sharpMap[pc]) {
+          svg += `<text x="${x - 15}" y="${y + 4}" class="gs-acc">♯</text>`;
+        }
+        svg += `<ellipse cx="${x}" cy="${y}" rx="6.2" ry="4.5" transform="rotate(-18 ${x} ${y})" class="gs-note"/>`;
+        const sx = stemUp ? x + 5.5 : x - 5.5;
+        const sy2 = stemUp ? y - 26 : y + 26;
+        svg += `<line x1="${sx}" y1="${y}" x2="${sx}" y2="${sy2}" class="gs-stem"/>`;
+      });
+    });
+
+    return `<svg viewBox="0 0 485 168" class="satb-staff-svg" role="img" aria-label="SATB 四部和声大谱表">${svg}</svg>`;
+  }
+
+  function mountSATBChecker(container) {
+    let chords = SATB_PRESETS[0].chords.map((r) => r.slice());
+
+    function render() {
+      const issues = checkSATB(chords);
+      const errCount = issues.filter((i) => i.type === "err").length;
+      const warnCount = issues.filter((i) => i.type === "warn").length;
+
+      container.innerHTML = `
+        <div class="wb-presets">
+          ${SATB_PRESETS.map((p, i) => `<button class="preset-pill" data-satb-preset="${i}">${p.name}</button>`).join("")}
+          <button class="lab-btn primary" id="satb-play-all">▶ 试听整段四部和声</button>
+        </div>
+
+        <div class="satb-staff-box">
+          ${renderSATBGrandStaffSVG(chords, issues)}
+        </div>
+
+        <div class="satb-editor-grid">
+          ${chords
+            .map(
+              (ch, ci) => `
+            <div class="satb-col">
+              <div class="satb-col-head">
+                <strong>和弦 ${ci + 1}</strong>
+                <button class="piano-ctrl-btn" data-satb-play-one="${ci}" title="单听此和弦">▶</button>
+              </div>
+              ${ch
+                .map(
+                  (m, vi) => `
+                <div class="satb-voice-row">
+                  <span class="satb-v-lbl">${VOICE_NAMES[vi]}</span>
+                  <button class="satb-step-btn" data-sc="${ci}" data-sv="${vi}" data-sd="-1">−</button>
+                  <span class="satb-pitch-val">${midiNameSimple(m)}</span>
+                  <button class="satb-step-btn" data-sc="${ci}" data-sv="${vi}" data-sd="1">+</button>
+                </div>
+              `
+                )
+                .join("")}
+            </div>
+          `
+            )
+            .join("")}
+        </div>
+
+        <div class="satb-report ${errCount === 0 ? "ok" : "has-err"}">
+          <div class="satb-report-head">
+            ${
+              errCount === 0 && warnCount === 0
+                ? "✓ 声部进行完全规范！未检出平行五八度、声部交叉、超距或音域违规。"
+                : `检出 <strong>${errCount}</strong> 处严重违规 · <strong>${warnCount}</strong> 处预警`
+            }
+          </div>
+          ${
+            issues.length
+              ? `<ul class="satb-issue-list">${issues
+                  .map((it) => `<li class="${it.type}">${it.type === "err" ? "✕" : "⚠"} ${it.msg}</li>`)
+                  .join("")}</ul>`
+              : ""
+          }
+        </div>
+      `;
+
+      container.querySelectorAll("[data-satb-preset]").forEach((b) => {
+        b.onclick = () => {
+          chords = SATB_PRESETS[parseInt(b.dataset.satbPreset, 10)].chords.map((r) => r.slice());
+          render();
+        };
+      });
+      container.querySelectorAll(".satb-step-btn").forEach((b) => {
+        b.onclick = () => {
+          const ci = parseInt(b.dataset.sc, 10);
+          const vi = parseInt(b.dataset.sv, 10);
+          const sd = parseInt(b.dataset.sd, 10);
+          chords[ci][vi] = Math.max(36, Math.min(84, chords[ci][vi] + sd));
+          if (window.MusicAudio) window.MusicAudio.playChord(chords[ci], 0.85, 0, 0.25);
+          render();
+        };
+      });
+      container.querySelectorAll("[data-satb-play-one]").forEach((b) => {
+        b.onclick = () => {
+          const ci = parseInt(b.dataset.satbPlayOne, 10);
+          if (window.MusicAudio) window.MusicAudio.playChord(chords[ci], 1.15, 0, 0.26);
+        };
+      });
+      const playAll = container.querySelector("#satb-play-all");
+      if (playAll) {
+        playAll.onclick = () => {
+          if (!window.MusicAudio) return;
+          window.MusicAudio.stopAll();
+          const rate = window.MusicAudio.playbackRate || 1;
+          const stepMs = Math.round(1150 / rate);
+          chords.forEach((ch, idx) => {
+            window.MusicAudio.activeTimers.push(
+              setTimeout(() => window.MusicAudio.playChord(ch, 1.05 / rate, 0, 0.26), idx * stepMs)
+            );
+          });
+        };
+      }
+    }
+
+    render();
+  }
+
+  // ================= INFINITE RANDOM EAR-TRAINING STUDIO =================
+  const EAR_STORAGE_KEY = "complete_musician_5e_zh_ear_stats_v1";
+  function loadEarStats() {
+    try {
+      return JSON.parse(localStorage.getItem(EAR_STORAGE_KEY) || "null") || { total: 0, right: 0, streak: 0, bestStreak: 0 };
+    } catch (_) {
+      return { total: 0, right: 0, streak: 0, bestStreak: 0 };
+    }
+  }
+  function saveEarStats(st) {
+    try {
+      localStorage.setItem(EAR_STORAGE_KEY, JSON.stringify(st));
+    } catch (_) {}
+  }
+
+  const EAR_TOPICS = {
+    intervals: {
+      label: "音程听辨（12 音程）",
+      items: [
+        { name: "小二度 (m2)", semi: 1 }, { name: "大二度 (M2)", semi: 2 },
+        { name: "小三度 (m3)", semi: 3 }, { name: "大三度 (M3)", semi: 4 },
+        { name: "纯四度 (P4)", semi: 5 }, { name: "三全音 (TT)", semi: 6 },
+        { name: "纯五度 (P5)", semi: 7 }, { name: "小六度 (m6)", semi: 8 },
+        { name: "大六度 (M6)", semi: 9 }, { name: "小七度 (m7)", semi: 10 },
+        { name: "大七度 (M7)", semi: 11 }, { name: "纯八度 (P8)", semi: 12 },
+      ],
+    },
+    triads: {
+      label: "三和弦性质",
+      items: [
+        { name: "大三和弦 (M)", pcs: [0, 4, 7] },
+        { name: "小三和弦 (m)", pcs: [0, 3, 7] },
+        { name: "减三和弦 (°)", pcs: [0, 3, 6] },
+        { name: "增三和弦 (+)", pcs: [0, 4, 8] },
+      ],
+    },
+    sevenths: {
+      label: "七和弦性质",
+      items: [
+        { name: "大七和弦 (MM⁷)", pcs: [0, 4, 7, 11] },
+        { name: "属七和弦 (Mm⁷)", pcs: [0, 4, 7, 10] },
+        { name: "小七和弦 (mm⁷)", pcs: [0, 3, 7, 10] },
+        { name: "半减七和弦 (ø⁷)", pcs: [0, 3, 6, 10] },
+        { name: "减七和弦 (°⁷)", pcs: [0, 3, 6, 9] },
+      ],
+    },
+    cadences: {
+      label: "经典终止式",
+      items: [
+        { name: "完满正格终止 (PAC)", seq: [[0, 4, 7, 12], [5, 9, 12, 17], [-5, 7, 11, 14], [0, 4, 7, 12]] },
+        { name: "不完满正格终止 (IAC)", seq: [[0, 4, 7, 12], [5, 9, 12, 17], [-5, 7, 11, 14], [0, 7, 12, 16]] },
+        { name: "半终止 (HC)", seq: [[0, 4, 7, 12], [5, 9, 12, 17], [2, 5, 9, 14], [-5, 7, 11, 14]] },
+        { name: "阻碍终止 (DC: V → vi)", seq: [[0, 4, 7, 12], [5, 9, 12, 17], [-5, 7, 11, 14], [-3, 4, 7, 12]] },
+        { name: "变格终止 (PC: IV → I)", seq: [[0, 4, 7, 12], [-7, 5, 9, 12], [0, 4, 7, 12]] },
+      ],
+    },
+    chromatic: {
+      label: "半音色彩和弦",
+      items: [
+        { name: "拿波里六和弦 (N⁶)", seq: [[0, 3, 7, 12], [5, 8, 13, 17], [-5, 7, 11, 14], [0, 3, 7, 12]] },
+        { name: "意大利增六 (It⁺⁶ → V)", seq: [[0, 3, 7, 12], [-4, 0, 6, 12], [-5, 2, 7, 11]] },
+        { name: "法国增六 (Fr⁺⁶ → V)", seq: [[0, 3, 7, 12], [-4, 0, 2, 6], [-5, 2, 7, 11]] },
+        { name: "德国增六 (Ger⁺⁶ → V⁶₄ → V)", seq: [[0, 3, 7, 12], [-4, 0, 3, 6], [-5, 0, 3, 7], [-5, 2, 7, 11]] },
+        { name: "共同音减七 (ct°⁷ → I)", seq: [[0, 4, 7, 12], [0, 3, 6, 9], [0, 4, 7, 12]] },
+      ],
+    },
+  };
+
+  function mountEarTrainer(container) {
+    let topicKey = "intervals";
+    let stats = loadEarStats();
+    let currentQ = null;
+    let answered = null;
+
+    function generateQ() {
+      answered = null;
+      const t = EAR_TOPICS[topicKey];
+      const ansIdx = Math.floor(Math.random() * t.items.length);
+      const item = t.items[ansIdx];
+      const root = 55 + Math.floor(Math.random() * 12); // G3..F#4
+      // Build 4 options (or all if <= 5)
+      let optIndices = t.items.map((_, i) => i);
+      if (optIndices.length > 6) {
+        const others = optIndices.filter((i) => i !== ansIdx).sort(() => Math.random() - 0.5).slice(0, 5);
+        optIndices = [ansIdx, ...others].sort((a, b) => a - b);
+      }
+      currentQ = { topicKey, ansIdx, item, root, optIndices };
+      playCurrentQ();
+      render();
+    }
+
+    function playCurrentQ() {
+      if (!currentQ || !window.MusicAudio) return;
+      const { topicKey: tk, item, root } = currentQ;
+      const rate = window.MusicAudio.playbackRate || 1;
+      window.MusicAudio.stopAll();
+      if (tk === "intervals") {
+        window.MusicAudio.playInterval(root, root + item.semi, "both");
+      } else if (tk === "triads" || tk === "sevenths") {
+        window.MusicAudio.playChordArpAndBlock(item.pcs.map((p) => root + p));
+      } else if (item.seq) {
+        const stepMs = Math.round(920 / rate);
+        item.seq.forEach((ch, idx) => {
+          window.MusicAudio.activeTimers.push(
+            setTimeout(() => window.MusicAudio.playChord(ch.map((o) => root + o), 0.85 / rate, 0, 0.25), idx * stepMs)
+          );
+        });
+      }
+    }
+
+    function render() {
+      const acc = stats.total ? Math.round((stats.right / stats.total) * 100) : 0;
+      const t = EAR_TOPICS[topicKey];
+      container.innerHTML = `
+        <div class="wb-presets">
+          ${Object.entries(EAR_TOPICS)
+            .map(
+              ([k, v]) =>
+                `<button class="preset-pill ${topicKey === k ? "active" : ""}" data-ear-topic="${k}">${v.label}</button>`
+            )
+            .join("")}
+        </div>
+        <div class="ear-stats-bar">
+          <span>累计作答：<strong>${stats.total}</strong> 题</span>
+          <span>正确率：<strong>${acc}%</strong></span>
+          <span>当前连对：<strong>${stats.streak}</strong>（最高 ${stats.bestStreak}）</span>
+        </div>
+        ${
+          !currentQ
+            ? `<div class="ear-start-box">
+                <p>选择上方练耳专题后，点击开始即可无限随机移调出题，支持反复重听与错题即时解析。</p>
+                <button class="lab-btn primary" id="ear-start-btn">🎧 开始随机练耳</button>
+              </div>`
+            : `<div class="ear-q-box">
+                <div class="ear-q-head">
+                  <strong>当前专题：${t.label}</strong>（基准主音已随机移调）
+                  <button class="lab-btn primary" id="ear-replay">▶ 重听本题音响</button>
+                </div>
+                <div class="ear-opts-grid">
+                  ${currentQ.optIndices
+                    .map((oi) => {
+                      const opt = t.items[oi];
+                      let cls = "quiz-opt";
+                      if (answered !== null) {
+                        if (oi === currentQ.ansIdx) cls += " correct";
+                        else if (oi === answered) cls += " wrong";
+                      }
+                      return `<button class="${cls}" data-ear-opt="${oi}" ${answered !== null ? "disabled" : ""}>${opt.name}</button>`;
+                    })
+                    .join("")}
+                </div>
+                ${
+                  answered !== null
+                    ? `<div class="quiz-exp ${answered === currentQ.ansIdx ? "ok" : "err"}" style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;">
+                        <span>${answered === currentQ.ansIdx ? "✓ 听辨准确！" : `✕ 正确答案是：${currentQ.item.name}`}</span>
+                        <button class="lab-btn primary" id="ear-next">下一题 →</button>
+                      </div>`
+                    : ""
+                }
+              </div>`
+        }
+      `;
+
+      container.querySelectorAll("[data-ear-topic]").forEach((b) => {
+        b.onclick = () => {
+          topicKey = b.dataset.earTopic;
+          generateQ();
+        };
+      });
+      const startBtn = container.querySelector("#ear-start-btn");
+      if (startBtn) startBtn.onclick = generateQ;
+      const repBtn = container.querySelector("#ear-replay");
+      if (repBtn) repBtn.onclick = playCurrentQ;
+      const nextBtn = container.querySelector("#ear-next");
+      if (nextBtn) nextBtn.onclick = generateQ;
+      container.querySelectorAll("[data-ear-opt]").forEach((b) => {
+        b.onclick = () => {
+          answered = parseInt(b.dataset.earOpt, 10);
+          stats.total++;
+          if (answered === currentQ.ansIdx) {
+            stats.right++;
+            stats.streak++;
+            stats.bestStreak = Math.max(stats.bestStreak, stats.streak);
+          } else {
+            stats.streak = 0;
+          }
+          saveEarStats(stats);
+          render();
+        };
+      });
+    }
+
+    render();
+  }
+
+  // ================= LIVE MIDI / PIANO PLAY-TO-ANSWER CHALLENGE =================
+  let activeMidiChallengeHandler = null;
+
+  function mountMidiChallenge(container) {
+    let mode = "chromatic"; // "interval" | "triad" | "seventh" | "chromatic"
+    let target = null;
+    let streak = 0;
+    let feedback = "";
+    let feedbackOk = true;
+    let bufferPcs = new Set();
+
+    const CHALLENGES = {
+      interval: [
+        { label: "C4 上方的大三度（E4）", root: 60, reqPcs: [4] },
+        { label: "D4 上方的纯五度（A4）", root: 62, reqPcs: [9] },
+        { label: "E4 上方的纯四度（A4）", root: 64, reqPcs: [9] },
+        { label: "F4 上方的增四度 / 三全音（B4）", root: 65, reqPcs: [11] },
+        { label: "G4 上方的小六度（E♭5）", root: 67, reqPcs: [3] },
+        { label: "A3 上方的小七度（G4）", root: 57, reqPcs: [7] },
+      ],
+      triad: [
+        { label: "D 大三和弦（D–F♯–A）", root: 62, reqPcs: [2, 6, 9] },
+        { label: "c 小三和弦（C–E♭–G）", root: 60, reqPcs: [0, 3, 7] },
+        { label: "E♭ 大三和弦（E♭–G–B♭）", root: 63, reqPcs: [3, 7, 10] },
+        { label: "b 减三和弦（B–D–F）", root: 59, reqPcs: [11, 2, 5] },
+        { label: "C 增三和弦（C–E–G♯）", root: 60, reqPcs: [0, 4, 8] },
+      ],
+      seventh: [
+        { label: "G 属七和弦 V⁷（G–B–D–F）", root: 67, reqPcs: [7, 11, 2, 5] },
+        { label: "D 属七和弦 V⁷（D–F♯–A–C）", root: 62, reqPcs: [2, 6, 9, 0] },
+        { label: "B 半减七和弦 viiø⁷（B–D–F–A）", root: 59, reqPcs: [11, 2, 5, 9] },
+        { label: "B 减七和弦 vii°⁷（B–D–F–A♭）", root: 59, reqPcs: [11, 2, 5, 8] },
+        { label: "C 大七和弦 MM⁷（C–E–G–B）", root: 60, reqPcs: [0, 4, 7, 11] },
+      ],
+      chromatic: [
+        { label: "C 调 拿波里和弦 N（D♭–F–A♭）", root: 61, reqPcs: [1, 5, 8] },
+        { label: "C 调 意大利增六 It⁺⁶（A♭–C–F♯）", root: 56, reqPcs: [8, 0, 6] },
+        { label: "C 调 法国增六 Fr⁺⁶（A♭–C–D–F♯）", root: 56, reqPcs: [8, 0, 2, 6] },
+        { label: "C 调 德国增六 Ger⁺⁶（A♭–C–E♭–F♯）", root: 56, reqPcs: [8, 0, 3, 6] },
+        { label: "C 调 共同音减七 ct°⁷（C–D♯–F♯–A）", root: 60, reqPcs: [0, 3, 6, 9] },
+      ],
+    };
+
+    function nextChallenge() {
+      const list = CHALLENGES[mode];
+      target = list[Math.floor(Math.random() * list.length)];
+      bufferPcs.clear();
+      feedback = "等待蓝牙 MIDI 电钢或底部仿真钢琴输入…";
+      feedbackOk = true;
+      if (window.LaitzApp && window.LaitzApp.openPiano) window.LaitzApp.openPiano();
+      render();
+    }
+
+    activeMidiChallengeHandler = (midi) => {
+      if (!target || !container.isConnected) return;
+      const pc = mod12(midi);
+      const reqSet = new Set(target.reqPcs);
+      if (reqSet.has(pc)) {
+        bufferPcs.add(pc);
+        if (bufferPcs.size === reqSet.size) {
+          streak++;
+          feedback = `🏆 完美命中！${target.label}（连对 ${streak} 题）`;
+          feedbackOk = true;
+          render();
+          setTimeout(nextChallenge, 1100);
+        } else {
+          feedback = `✓ 命中正确音 ${PC_NAMES_SHARP[pc]}（进度 ${bufferPcs.size}/${reqSet.size}）`;
+          feedbackOk = true;
+          render();
+        }
+      } else {
+        streak = 0;
+        bufferPcs.clear();
+        feedback = `✕ 弹了 ${PC_NAMES_SHARP[pc]}（不在目标和弦内），请重新弹奏！`;
+        feedbackOk = false;
+        render();
+      }
+    };
+
+    function render() {
+      container.innerHTML = `
+        <div class="wb-presets">
+          <button class="preset-pill ${mode === "interval" ? "active" : ""}" data-mc-mode="interval">1C 构弹音程</button>
+          <button class="preset-pill ${mode === "triad" ? "active" : ""}" data-mc-mode="triad">3 构弹三和弦</button>
+          <button class="preset-pill ${mode === "seventh" ? "active" : ""}" data-mc-mode="seventh">6/8 构弹七和弦</button>
+          <button class="preset-pill ${mode === "chromatic" ? "active" : ""}" data-mc-mode="chromatic">23/24 构弹拿波里/增六</button>
+        </div>
+        ${
+          !target
+            ? `<div class="ear-start-box">
+                <p>连接蓝牙 MIDI 电钢（或直接使用底部仿真钢琴），根据题目要求实弹目标音程与和弦，系统实时判分！</p>
+                <button class="lab-btn primary" id="mc-start">🎹 开启实弹闯关（并展开钢琴）</button>
+              </div>`
+            : `<div class="ear-q-box">
+                <div class="mc-target-title">请弹奏：<strong>${target.label}</strong></div>
+                <div class="mc-progress-pills">
+                  ${target.reqPcs
+                    .map((pc) => `<span class="mc-pc-pill ${bufferPcs.has(pc) ? "hit" : ""}">${bufferPcs.has(pc) ? "✓ " + PC_NAMES_SHARP[pc] : "?"}</span>`)
+                    .join("")}
+                </div>
+                <div class="quiz-exp ${feedbackOk ? "ok" : "err"}" style="margin-top:10px;">${feedback}</div>
+                <div class="wb-actions" style="margin-top:12px;">
+                  <button class="lab-btn" id="mc-hint-play">▶ 试听目标音响提示</button>
+                  <button class="lab-btn ghost" id="mc-skip">换一题 →</button>
+                </div>
+              </div>`
+        }
+      `;
+      container.querySelectorAll("[data-mc-mode]").forEach((b) => {
+        b.onclick = () => {
+          mode = b.dataset.mcMode;
+          nextChallenge();
+        };
+      });
+      const st = container.querySelector("#mc-start");
+      if (st) st.onclick = nextChallenge;
+      const sk = container.querySelector("#mc-skip");
+      if (sk) sk.onclick = nextChallenge;
+      const hp = container.querySelector("#mc-hint-play");
+      if (hp && target) {
+        hp.onclick = () => {
+          if (window.MusicAudio) {
+            const notes = mode === "interval" ? [target.root, 60 + target.reqPcs[0]] : target.reqPcs.map((p) => 60 + p);
+            window.MusicAudio.playChord(notes, 1.0, 0, 0.28);
+          }
+        };
+      }
+    }
+
+    render();
+  }
+
+  // ================= UNIFIED 4-TAB CONSERVATORY WORKBENCH =================
+  function mountConservatoryWorkbench(container, defaultTab = "satb") {
+    if (!container) return;
+    let tab = defaultTab; // "satb" | "ear" | "midi" | "posttonal"
+
+    function renderShell() {
+      container.innerHTML = `
+        <div class="lab-card workbench-card">
+          <div class="wb-head">
+            <div>
+              <span class="lab-badge">音乐学院实操工坊 · 4 合 1</span>
+              <h3>四部和声检错 · 无限练耳 · MIDI 实弹闯关 · 集合与十二音矩阵</h3>
+            </div>
+            <div class="seg-control wb-master-tabs">
+              <button class="seg-btn ${tab === "satb" ? "active" : ""}" data-cw-tab="satb">🎼 SATB 检错</button>
+              <button class="seg-btn ${tab === "ear" ? "active" : ""}" data-cw-tab="ear">🎧 无限练耳</button>
+              <button class="seg-btn ${tab === "midi" ? "active" : ""}" data-cw-tab="midi">🎹 MIDI 闯关</button>
+              <button class="seg-btn ${tab === "posttonal" ? "active" : ""}" data-cw-tab="posttonal">🔢 集合/矩阵</button>
+            </div>
+          </div>
+          <div id="cw-body"></div>
+        </div>
+      `;
+
+      container.querySelectorAll("[data-cw-tab]").forEach((b) => {
+        b.onclick = () => {
+          tab = b.dataset.cwTab;
+          renderShell();
+        };
+      });
+
+      const body = container.querySelector("#cw-body");
+      if (tab === "satb") mountSATBChecker(body);
+      else if (tab === "ear") mountEarTrainer(body);
+      else if (tab === "midi") mountMidiChallenge(body);
+      else mountPostTonalTools(body, "set");
+    }
+
+    renderShell();
+  }
+
   window.LaitzWorkbench = {
+    mountConservatoryWorkbench,
     mountPostTonalTools,
+    mountSATBChecker,
+    mountEarTrainer,
+    mountMidiChallenge,
+    handleLiveMidiInput(midi, isFromMidi, heldSet) {
+      if (activeMidiChallengeHandler) activeMidiChallengeHandler(midi, isFromMidi, heldSet);
+    },
     renderFlashcards,
+    checkSATB,
     computeNormalOrder,
     computePrimeForm,
     computeICV,

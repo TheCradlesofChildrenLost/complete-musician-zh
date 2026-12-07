@@ -52,24 +52,137 @@
     { name: "减七和弦（°⁷）", pcs: [0, 3, 6, 9] },
   ];
 
+  const DRILL_CHROMATIC = [
+    { name: "拿波里和弦（N / ♭II，以 C 调计）", rootPc: 0, pcs: [1, 5, 8] },
+    { name: "意大利增六和弦（It⁺⁶，以 C 调计）", rootPc: 0, pcs: [8, 0, 6] },
+    { name: "法国增六和弦（Fr⁺⁶，以 C 调计）", rootPc: 0, pcs: [8, 0, 2, 6] },
+    { name: "德国增六和弦（Ger⁺⁶，以 C 调计）", rootPc: 0, pcs: [8, 0, 3, 6] },
+    { name: "共同音减七和弦（ct°⁷，以 C 调计）", rootPc: 0, pcs: [0, 3, 6, 9] },
+    { name: "意大利增六和弦（It⁺⁶，以 G 调计）", rootPc: 7, pcs: [3, 7, 1] },
+    { name: "法国增六和弦（Fr⁺⁶，以 G 调计）", rootPc: 7, pcs: [3, 7, 9, 1] },
+    { name: "德国增六和弦（Ger⁺⁶，以 F 调计）", rootPc: 5, pcs: [1, 5, 8, 11] },
+  ];
+
+  // Helper: render crisp SVG Grand Staff for any set of active MIDI note numbers
+  function renderMiniGrandStaffSVG(midiList) {
+    const stepMap = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6]; // C, C#, D, D#, E, F, F#, G, G#, A, A#, B
+    const isSharpMap = [0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0];
+    // Treble lines: E4(30), G4(32), B4(34), D5(36), F5(38) -> y = 52 - (diat - 30) * 4
+    // Bass lines: G2(18), B2(20), D3(22), F3(24), A3(26) -> y = 104 - (diat - 18) * 4
+    const trebleLines = [20, 28, 36, 44, 52];
+    const bassLines = [72, 80, 88, 96, 104];
+    let linesSvg = "";
+    trebleLines.forEach((y) => {
+      linesSvg += `<line x1="10" y1="${y}" x2="174" y2="${y}" class="gs-line"/>`;
+    });
+    bassLines.forEach((y) => {
+      linesSvg += `<line x1="10" y1="${y}" x2="174" y2="${y}" class="gs-line"/>`;
+    });
+    linesSvg += `<line x1="10" y1="20" x2="10" y2="104" class="gs-bar"/>`;
+
+    const uniq = Array.from(new Set(midiList)).sort((a, b) => a - b);
+    let notesSvg = "";
+    uniq.forEach((m, idx) => {
+      const oct = Math.floor(m / 12) - 1;
+      const pc = ((m % 12) + 12) % 12;
+      const diat = oct * 7 + stepMap[pc]; // C4 = 28
+      const sharp = isSharpMap[pc];
+      const inTreble = m >= 60;
+      const y = inTreble ? 52 - (diat - 30) * 4 : 104 - (diat - 18) * 4;
+      const clampedY = Math.max(8, Math.min(118, y));
+      // Slight horizontal offset for adjacent seconds
+      const prevM = idx > 0 ? uniq[idx - 1] : -99;
+      const x = m - prevM <= 2 ? 106 : 92;
+
+      // Ledger lines for Middle C4 (diat 28) or above/below staves
+      if (inTreble && diat <= 28) {
+        for (let d = 28; d >= diat; d -= 2) {
+          const ly = 52 - (d - 30) * 4;
+          notesSvg += `<line x1="${x - 10}" y1="${ly}" x2="${x + 10}" y2="${ly}" class="gs-ledger"/>`;
+        }
+      } else if (inTreble && diat >= 40) {
+        for (let d = 40; d <= diat; d += 2) {
+          const ly = 52 - (d - 30) * 4;
+          notesSvg += `<line x1="${x - 10}" y1="${ly}" x2="${x + 10}" y2="${ly}" class="gs-ledger"/>`;
+        }
+      } else if (!inTreble && diat >= 28) {
+        for (let d = 28; d <= diat; d += 2) {
+          const ly = 104 - (d - 18) * 4;
+          notesSvg += `<line x1="${x - 10}" y1="${ly}" x2="${x + 10}" y2="${ly}" class="gs-ledger"/>`;
+        }
+      } else if (!inTreble && diat <= 16) {
+        for (let d = 16; d >= diat; d -= 2) {
+          const ly = 104 - (d - 18) * 4;
+          notesSvg += `<line x1="${x - 10}" y1="${ly}" x2="${x + 10}" y2="${ly}" class="gs-ledger"/>`;
+        }
+      }
+
+      if (sharp) {
+        notesSvg += `<text x="${x - 14}" y="${clampedY + 4}" class="gs-acc">♯</text>`;
+      }
+      notesSvg += `<ellipse cx="${x}" cy="${clampedY}" rx="5.6" ry="4" transform="rotate(-18 ${x} ${clampedY})" class="gs-note"/>`;
+    });
+
+    return `
+      <svg viewBox="0 0 184 126" class="mini-grand-staff" aria-label="实时动态大谱表">
+        ${linesSvg}
+        <text x="15" y="49" class="gs-clef treble">𝄞</text>
+        <text x="16" y="96" class="gs-clef bass">𝄢</text>
+        ${notesSvg}
+      </svg>
+    `;
+  }
+
   class PianoWidget {
     constructor(containerEl) {
       this.container = containerEl;
       this.baseOctave = 4; // C4..C6
       this.octaves = 2;
       this.showEnharmonics = true;
+      this.showStaff = true;
       this.highlighted = new Set();
       this.midiPressed = new Set();
+      this.demoLit = new Set();
+      this.demoLitTimers = new Map();
       // Practice Room MIDI Drill state
-      this.drillMode = "off"; // "off" | "pitch" | "interval" | "chord"
+      this.drillMode = "off"; // "off" | "pitch" | "interval" | "chord" | "chromatic"
       this.drillTarget = null;
       this.drillStreak = 0;
       this.drillFeedback = "";
       this.drillFeedbackClass = "";
-      this.drillChordBuffer = new Set(); // accumulates clicked notes when not holding MIDI
+      this.drillChordBuffer = new Set();
       this.render();
       this.bindKeyboard();
       this.bindMidi();
+      this.bindAudioVisualizer();
+    }
+
+    updateLiveStaff() {
+      const box = this.container.querySelector("#piano-live-staff");
+      if (!box) return;
+      const active = new Set([...this.midiPressed, ...this.demoLit]);
+      box.innerHTML = renderMiniGrandStaffSVG(Array.from(active));
+    }
+
+    bindAudioVisualizer() {
+      if (!window.MusicAudio || !window.MusicAudio.onNoteEvent) return;
+      window.MusicAudio.onNoteEvent(({ midi, duration }) => {
+        this.demoLit.add(midi);
+        const btn = this.container.querySelector(`.piano-key[data-midi="${midi}"]`);
+        if (btn) btn.classList.add("demo-lit");
+        this.updateLiveStaff();
+        clearTimeout(this.demoLitTimers.get(midi));
+        const ms = Math.max(220, Math.min(2400, Math.round((duration || 0.6) * 900)));
+        this.demoLitTimers.set(
+          midi,
+          setTimeout(() => {
+            this.demoLit.delete(midi);
+            const b = this.container.querySelector(`.piano-key[data-midi="${midi}"]`);
+            if (b) b.classList.remove("demo-lit");
+            this.updateLiveStaff();
+          }, ms)
+        );
+      });
     }
 
     newDrillQuestion() {
@@ -109,6 +222,17 @@
           targetPcs,
         };
         window.MusicAudio.playChord(ch.pcs.map((p) => 60 + rootPc + p), 0.9, 0, 0.28);
+      } else if (this.drillMode === "chromatic") {
+        const ch = DRILL_CHROMATIC[Math.floor(Math.random() * DRILL_CHROMATIC.length)];
+        this.drillTarget = {
+          type: "chord",
+          rootPc: ch.rootPc,
+          rootName: "",
+          chordName: ch.name,
+          pcs: ch.pcs,
+          targetPcs: new Set(ch.pcs),
+        };
+        window.MusicAudio.playChord(ch.pcs.map((p) => 60 + p), 1.0, 0, 0.28);
       } else {
         this.drillTarget = null;
       }
@@ -270,7 +394,9 @@
               <option value="pitch" ${this.drillMode === "pitch" ? "selected" : ""}>🎯 1A 找音高八度</option>
               <option value="interval" ${this.drillMode === "interval" ? "selected" : ""}>🎯 1C 弹指定音程</option>
               <option value="chord" ${this.drillMode === "chord" ? "selected" : ""}>🎯 3 弹指定三/七和弦</option>
+              <option value="chromatic" ${this.drillMode === "chromatic" ? "selected" : ""}>🎯 23/24 弹拿波里与增六</option>
             </select>
+            <button class="piano-ctrl-btn ${this.showStaff ? "active" : ""}" data-act="toggle-staff" title="展开/收起实时动态五线谱">🎼 大谱表</button>
             <button class="piano-ctrl-btn" data-act="oct-down" title="降低八度">◀ 降八度</button>
             <span class="piano-oct-label">C${this.baseOctave}–C${this.baseOctave + this.octaves}</span>
             <button class="piano-ctrl-btn" data-act="oct-up" title="升高八度">升八度 ▶</button>
@@ -278,9 +404,12 @@
           </div>
         </div>
         <div id="piano-drill-bar" class="piano-drill-bar hidden"></div>
-        <div class="piano-keys-stage">
-          <div class="white-keys-row">${whiteHtml}</div>
-          <div class="black-keys-layer">${blackHtml}</div>
+        <div class="piano-stage-flex">
+          <div id="piano-live-staff" class="piano-live-staff ${this.showStaff ? "" : "hidden"}">${renderMiniGrandStaffSVG(Array.from(this.midiPressed))}</div>
+          <div class="piano-keys-stage">
+            <div class="white-keys-row">${whiteHtml}</div>
+            <div class="black-keys-layer">${blackHtml}</div>
+          </div>
         </div>
       `;
 
@@ -309,6 +438,10 @@
           this.render();
         }
       };
+      this.container.querySelector('[data-act="toggle-staff"]').onclick = () => {
+        this.showStaff = !this.showStaff;
+        this.render();
+      };
       this.container.querySelector('[data-act="clear-hl"]').onclick = () => {
         this.highlighted.clear();
         this.render();
@@ -331,6 +464,9 @@
         setTimeout(() => target.classList.remove("active"), 260);
       }
       this.checkDrillInput(midi);
+      if (window.LaitzApp && window.LaitzApp.onPianoInput) {
+        window.LaitzApp.onPianoInput(midi, false, this.midiPressed);
+      }
     }
 
     highlightMidis(midis) {
@@ -345,7 +481,6 @@
         const startMidi = (this.baseOctave + 1) * 12;
         const endMidi = startMidi + this.octaves * 12;
         if (midi < startMidi || midi > endMidi) {
-          // Smoothly shift visible window to keep MIDI playing in view
           const newOct = Math.max(1, Math.min(5, Math.floor(midi / 12) - 2));
           if (newOct !== this.baseOctave) {
             this.baseOctave = newOct;
@@ -354,13 +489,18 @@
         }
         const btn = this.container.querySelector(`.piano-key[data-midi="${midi}"]`);
         if (btn) btn.classList.add("midi-pressed");
+        this.updateLiveStaff();
         this.checkDrillInput(midi, true);
+        if (window.LaitzApp && window.LaitzApp.onPianoInput) {
+          window.LaitzApp.onPianoInput(midi, true, this.midiPressed);
+        }
       });
 
       window.MidiEngine.on("noteOff", ({ midi }) => {
         this.midiPressed.delete(midi);
         const btn = this.container.querySelector(`.piano-key[data-midi="${midi}"]`);
         if (btn) btn.classList.remove("midi-pressed");
+        this.updateLiveStaff();
       });
 
       window.MidiEngine.on("analysis", (info) => {
