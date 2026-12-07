@@ -36,6 +36,8 @@
     bookmarks: [],
     notes: {},
     quizScores: {},
+    wrongQuestions: [],
+    highlights: {},
     scrollPos: {},
     openParts: [],
     theme: "light", // light | sepia | dark
@@ -55,6 +57,8 @@
       JSON.parse(localStorage.getItem(LEGACY_KEY) || "null");
     if (saved) state = Object.assign(state, saved);
     if (!state.quizScores) state.quizScores = {};
+    if (!Array.isArray(state.wrongQuestions)) state.wrongQuestions = [];
+    if (!state.highlights || typeof state.highlights !== "object") state.highlights = {};
   } catch (_) {}
 
   function saveState() {
@@ -173,6 +177,105 @@
     window.__CM_CHAPTER_CACHE__ = window.__CM_CHAPTER_CACHE__ || {};
     if (window.__CM_CHAPTER_CACHE__[chId] || chapterLoadPromises.has(chId)) return;
     loadChapterSections(chId).catch(() => {});
+  }
+
+  let fullSearchPromise = null;
+  let fullSearchLoaded = false;
+
+  function ensureFullSearchIndex() {
+    if (fullSearchLoaded && Array.isArray(window.__CM_FULL_SEARCH__)) {
+      return Promise.resolve(searchPlainIndex);
+    }
+    if (fullSearchPromise) return fullSearchPromise;
+    fullSearchPromise = new Promise((resolve) => {
+      const sc = document.createElement("script");
+      sc.src = "data/search-index.js";
+      sc.async = true;
+      sc.onload = () => {
+        if (Array.isArray(window.__CM_FULL_SEARCH__)) {
+          searchPlainIndex.length = 0;
+          for (const item of window.__CM_FULL_SEARCH__) searchPlainIndex.push(item);
+          fullSearchLoaded = true;
+        }
+        resolve(searchPlainIndex);
+      };
+      sc.onerror = () => resolve(searchPlainIndex);
+      document.head.appendChild(sc);
+    });
+    return fullSearchPromise;
+  }
+
+  function highlightAndScrollMatch(secId, query) {
+    if (!query || !secId) return;
+    const sec = document.getElementById(secId);
+    if (!sec) return;
+    const qLower = query.trim().toLowerCase();
+    if (!qLower) return;
+
+    const walker = document.createTreeWalker(sec, NodeFilter.SHOW_TEXT, null);
+    let node;
+    while ((node = walker.nextNode())) {
+      const pTag = node.parentElement && node.parentElement.tagName;
+      if (pTag === "SCRIPT" || pTag === "STYLE" || pTag === "MARK") continue;
+      const idx = node.nodeValue.toLowerCase().indexOf(qLower);
+      if (idx >= 0) {
+        const range = document.createRange();
+        range.setStart(node, idx);
+        range.setEnd(node, idx + qLower.length);
+        const mark = document.createElement("mark");
+        mark.className = "search-jump-mark";
+        try {
+          range.surroundContents(mark);
+          mark.scrollIntoView({ behavior: "smooth", block: "center" });
+          return;
+        } catch (_) {}
+      }
+    }
+    scrollToId(secId);
+  }
+
+  function applyChapterHighlights(chId) {
+    const list = (state.highlights && state.highlights[chId]) || [];
+    if (!list.length) return;
+    for (const hl of list) {
+      const sec = document.getElementById(hl.secId);
+      if (!sec || !hl.text) continue;
+      const walker = document.createTreeWalker(sec, NodeFilter.SHOW_TEXT, null);
+      let node;
+      while ((node = walker.nextNode())) {
+        if (node.parentElement && node.parentElement.closest("mark, script, style, button")) continue;
+        const idx = node.nodeValue.indexOf(hl.text);
+        if (idx >= 0) {
+          const range = document.createRange();
+          range.setStart(node, idx);
+          range.setEnd(node, idx + hl.text.length);
+          const mark = document.createElement("mark");
+          mark.className = "user-hl";
+          mark.dataset.hlId = hl.id;
+          mark.title = "点击可移除此荧光高亮";
+          try {
+            range.surroundContents(mark);
+            mark.onclick = (e) => {
+              e.stopPropagation();
+              removeHighlight(chId, hl.id);
+              const parent = mark.parentNode;
+              if (parent) {
+                parent.replaceChild(document.createTextNode(mark.textContent), mark);
+                parent.normalize();
+              }
+            };
+          } catch (_) {}
+          break;
+        }
+      }
+    }
+  }
+
+  function removeHighlight(chId, hlId) {
+    if (!state.highlights || !state.highlights[chId]) return;
+    state.highlights[chId] = state.highlights[chId].filter((h) => h.id !== hlId);
+    saveState();
+    showToast("已移除该处荧光高亮");
   }
 
   function buildSearchIndex() {
@@ -657,6 +760,213 @@
     if (viewName === "glossary") {
       renderGlossaryView();
     }
+    if (viewName === "dashboard") {
+      renderDashboardView();
+    }
+  }
+
+  // ================= LEARNING OVERVIEW DASHBOARD & WRONG-QUESTIONS BANK =================
+  function renderDashboardView() {
+    const root = document.getElementById("dashboard-root");
+    if (!root) return;
+
+    const totalUnits = BOOK.chapters.length;
+    const readUnits = state.readChapters.length;
+    const readPct = totalUnits ? Math.round((readUnits / totalUnits) * 100) : 0;
+
+    const quizUnits = BOOK.chapters.filter((c) => c.quiz).length;
+    const scoredQuizzes = Object.values(state.quizScores || {});
+    const passedQuizzes = scoredQuizzes.filter((q) => q.best >= Math.ceil(q.total * 0.6)).length;
+
+    let flashMasteredCount = 0;
+    try {
+      flashMasteredCount = JSON.parse(localStorage.getItem("complete_musician_5e_zh_flash_mastered_v1") || "[]").length;
+    } catch (_) {}
+    const totalTerms = GLOSS.official.length + GLOSS.extra.length;
+
+    let earStats = { total: 0, right: 0, bestStreak: 0 };
+    try {
+      earStats = JSON.parse(localStorage.getItem("complete_musician_5e_zh_ear_stats_v1") || "null") || earStats;
+    } catch (_) {}
+    const earAcc = earStats.total ? Math.round((earStats.right / earStats.total) * 100) : 0;
+
+    // Group 7 Parts progress
+    const partsMap = new Map();
+    for (const ch of BOOK.chapters) {
+      if (ch.id === "front" || ch.id === "credits") continue;
+      if (!partsMap.has(ch.part)) partsMap.set(ch.part, []);
+      partsMap.get(ch.part).push(ch);
+    }
+    const partRowsHtml = Array.from(partsMap.entries())
+      .map(([partName, chs]) => {
+        const done = chs.filter((c) => state.readChapters.includes(c.id)).length;
+        const pct = Math.round((done / chs.length) * 100);
+        const nextUnread = chs.find((c) => !state.readChapters.includes(c.id)) || chs[0];
+        return `
+          <div class="dash-part-row">
+            <strong>${escapeHtml(partName)}</strong>
+            <div class="dash-part-bar"><div class="dash-part-fill" style="width:${pct}%"></div></div>
+            <span style="color:var(--ink-muted);text-align:right;">${done}/${chs.length} (${pct}%)</span>
+            <button class="lab-btn ghost" data-dash-jump="${nextUnread.id}" style="padding:4px 8px;font-size:12px;">${done === chs.length ? "重温" : "继续学"}</button>
+          </div>
+        `;
+      })
+      .join("");
+
+    // Wrong Questions Bank
+    const wrongList = (state.wrongQuestions || [])
+      .map((key) => {
+        const [quizId, qIdxStr] = key.split("::");
+        const qIdx = parseInt(qIdxStr, 10);
+        const qData = window.LaitzLabs && window.LaitzLabs.getQuizData && window.LaitzLabs.getQuizData(quizId);
+        if (!qData || !qData.questions[qIdx]) return null;
+        return { key, quizId, qIdx, title: qData.title, item: qData.questions[qIdx] };
+      })
+      .filter(Boolean);
+
+    const wrongHtml = wrongList.length
+      ? wrongList
+          .map(
+            (w, wi) => `
+          <div class="quiz-item" data-wq-row="${wi}">
+            <div class="quiz-q">
+              <span class="gloss-cat-tag" style="margin-right:6px;">${escapeHtml(w.title.slice(0, 18))}</span>
+              <strong>${wi + 1}.</strong> ${w.item.q}
+              ${w.item.audio ? `<button class="btn-quiz-audio" data-wq-audio="${wi}">▶ 试听题目音频</button>` : ""}
+            </div>
+            <div class="quiz-opts">
+              ${w.item.options
+                .map((opt, oi) => `<button class="quiz-opt" data-wq-i="${wi}" data-wq-o="${oi}">${String.fromCharCode(65 + oi)}. ${opt}</button>`)
+                .join("")}
+            </div>
+            <div class="quiz-exp hidden" id="wq-exp-${wi}"></div>
+          </div>
+        `
+          )
+          .join("")
+      : `<div class="study-empty">🎉 当前错题本为空！你在各章自测中答错的题目会自动汇总到这里，答对后自动移出。</div>`;
+
+    // All highlights across book
+    const allHls = [];
+    for (const [cid, arr] of Object.entries(state.highlights || {})) {
+      const ch = getChapterById(cid);
+      for (const h of arr || []) {
+        allHls.push({ ch, ...h });
+      }
+    }
+    const hlsHtml = allHls.length
+      ? allHls
+          .map(
+            (h) => `
+          <div class="dash-hl-item">
+            <div>
+              <div class="dash-hl-quote">“${escapeHtml(h.text)}”</div>
+              <div class="dash-hl-meta">${escapeHtml(h.ch.code)} · ${escapeHtml(h.ch.title)}</div>
+            </div>
+            <div style="display:flex;gap:6px;flex-shrink:0;">
+              <button class="lab-btn ghost" data-hl-jump-ch="${h.ch.id}" data-hl-jump-sec="${h.secId}" data-hl-q="${escapeHtml(h.text.slice(0, 20))}" style="padding:4px 9px;font-size:12px;">定位</button>
+              <button class="lab-btn ghost" data-hl-del-ch="${h.ch.id}" data-hl-del-id="${h.id}" style="padding:4px 8px;font-size:12px;">✕</button>
+            </div>
+          </div>
+        `
+          )
+          .join("")
+      : `<div class="study-empty">还没有划词荧光标注。阅读正文时用鼠标拖选任意句子，点击「🖍 荧光标亮」或「📝 摘录进笔记」即可沉淀复习金句。</div>`;
+
+    root.innerHTML = `
+      <header class="pane-hero">
+        <span class="lab-badge">全书学习分析与错题强化</span>
+        <h1>《全面音乐家》个人学习总览</h1>
+        <p>实时汇聚你的阅读完成度、35 章听觉自测错题本、501 词闪卡掌握度、无限练耳正确率与全书荧光摘录，并支持在右上角 Aa 设置中一键导出跨设备备份。</p>
+      </header>
+
+      <div class="dash-kpi-grid">
+        <div class="dash-kpi-card">
+          <div class="dash-kpi-lbl">📖 全书阅读进度</div>
+          <div class="dash-kpi-val">${readPct}%</div>
+          <div class="dash-kpi-sub">已读 ${readUnits} / ${totalUnits} 单元</div>
+        </div>
+        <div class="dash-kpi-card">
+          <div class="dash-kpi-lbl">🏆 章节自测达标</div>
+          <div class="dash-kpi-val">${passedQuizzes} / ${quizUnits}</div>
+          <div class="dash-kpi-sub">待攻克错题：${wrongList.length} 题</div>
+        </div>
+        <div class="dash-kpi-card">
+          <div class="dash-kpi-lbl">🃏 术语闪卡掌握</div>
+          <div class="dash-kpi-val">${flashMasteredCount} / ${totalTerms}</div>
+          <div class="dash-kpi-sub">大陆音乐学院标准词库</div>
+        </div>
+        <div class="dash-kpi-card">
+          <div class="dash-kpi-lbl">🎧 无限练耳正确率</div>
+          <div class="dash-kpi-val">${earStats.total ? earAcc + "%" : "—"}</div>
+          <div class="dash-kpi-sub">累计 ${earStats.total} 题 · 最高连对 ${earStats.bestStreak}</div>
+        </div>
+      </div>
+
+      <div class="dash-card">
+        <h3><span>📚 全书第 1–7 部进度分布</span></h3>
+        ${partRowsHtml}
+      </div>
+
+      <div class="dash-card">
+        <h3><span>🔥 章节自测错题本（${wrongList.length} 题）</span><span style="font-size:12px;font-weight:400;color:var(--ink-muted);">答对后自动移出错题本</span></h3>
+        ${wrongHtml}
+      </div>
+
+      <div class="dash-card">
+        <h3><span>🖍 全书荧光高亮摘录（${allHls.length} 条）</span></h3>
+        ${hlsHtml}
+      </div>
+    `;
+
+    root.querySelectorAll("[data-dash-jump]").forEach((b) => {
+      b.onclick = () => {
+        switchView("reader", true);
+        openChapter(b.dataset.dashJump);
+      };
+    });
+    root.querySelectorAll("[data-wq-audio]").forEach((b) => {
+      b.onclick = () => {
+        const w = wrongList[parseInt(b.dataset.wqAudio, 10)];
+        if (w && w.item.audio) w.item.audio();
+      };
+    });
+    root.querySelectorAll("[data-wq-i]").forEach((b) => {
+      b.onclick = () => {
+        const wi = parseInt(b.dataset.wqI, 10);
+        const oi = parseInt(b.dataset.wqO, 10);
+        const w = wrongList[wi];
+        if (!w) return;
+        const ok = oi === w.item.ans;
+        const row = root.querySelector(`[data-wq-row="${wi}"]`);
+        row.querySelectorAll(".quiz-opt").forEach((optBtn, idx) => {
+          optBtn.disabled = true;
+          if (idx === w.item.ans) optBtn.classList.add("correct");
+          else if (idx === oi) optBtn.classList.add("wrong");
+        });
+        const expEl = document.getElementById(`wq-exp-${wi}`);
+        expEl.classList.remove("hidden");
+        expEl.className = `quiz-exp ${ok ? "ok" : "err"}`;
+        expEl.innerHTML = ok
+          ? `✓ 攻克成功！已自动移出错题本。${w.item.exp}`
+          : `✕ 仍需巩固。${w.item.exp}`;
+        if (ok) {
+          window.LaitzApp.recordQuizAnswer(w.quizId, w.qIdx, true);
+        }
+      };
+    });
+    root.querySelectorAll("[data-hl-jump-ch]").forEach((b) => {
+      b.onclick = () => {
+        switchView("reader", true);
+        openChapter(b.dataset.hlJumpCh, b.dataset.hlJumpSec, b.dataset.hlQ);
+      };
+    });
+    root.querySelectorAll("[data-hl-del-id]").forEach((b) => {
+      b.onclick = () => {
+        removeHighlight(b.dataset.hlDelCh, b.dataset.hlDelId);
+        renderDashboardView();
+      };
+    });
   }
 
   function renderLabsHub() {
@@ -707,7 +1017,7 @@
   }
 
   // ================= READER RENDERER (ASYNC LAZY PER-CHAPTER LOADER) =================
-  function openChapter(chId, anchorId = null) {
+  function openChapter(chId, anchorId = null, highlightQuery = null) {
     const chIdx = BOOK.chapters.findIndex((c) => c.id === chId);
     const ch = BOOK.chapters[chIdx >= 0 ? chIdx : 0];
     const reqSeq = ++chapterRenderSeq;
@@ -742,8 +1052,7 @@
     loadChapterSections(ch.id)
       .then((loadedSections) => {
         if (reqSeq !== chapterRenderSeq) return;
-        renderLoadedChapter(ch, chIdx, loadedSections, anchorId);
-        // Quietly prefetch next chapter during idle time for 0ms paging!
+        renderLoadedChapter(ch, chIdx, loadedSections, anchorId, highlightQuery);
         const nextCh = chIdx < BOOK.chapters.length - 1 ? BOOK.chapters[chIdx + 1] : null;
         if (nextCh) setTimeout(() => prefetchChapter(nextCh.id), 700);
       })
@@ -753,7 +1062,7 @@
       });
   }
 
-  function renderLoadedChapter(ch, chIdx, loadedSections, anchorId) {
+  function renderLoadedChapter(ch, chIdx, loadedSections, anchorId, highlightQuery = null) {
     const isRead = state.readChapters.includes(ch.id);
     const isStar = (state.bookmarks || []).includes(ch.id);
     const hasNote = !!(state.notes && state.notes[ch.id] && state.notes[ch.id].trim());
@@ -793,6 +1102,7 @@
           </div>
           <div class="hero-action-row">
             <button id="btn-banner-notes" class="btn-bookmark ${hasNote ? "active" : ""}" title="打开本章学习笔记 (N)">${hasNote ? "📝 查看笔记" : "📝 记笔记"}</button>
+            <button id="btn-print-chapter" class="btn-bookmark" title="打印本章或导出为干净 A4 PDF 讲义">🖨 打印讲义</button>
             ${ch.lab ? `<button class="lab-btn primary" id="btn-jump-lab" style="flex:1;">🎛 实验室</button>` : ""}
           </div>
         </div>
@@ -844,6 +1154,7 @@
     document.getElementById("btn-toggle-read").onclick = () => toggleChapterRead(ch.id);
     document.getElementById("btn-toggle-bookmark").onclick = () => toggleChapterBookmark(ch.id);
     document.getElementById("btn-banner-notes").onclick = () => openNotesDrawer();
+    document.getElementById("btn-print-chapter").onclick = () => window.print();
     const jumpLab = document.getElementById("btn-jump-lab");
     if (jumpLab) jumpLab.onclick = () => scrollToId(`mount-${ch.lab}`);
 
@@ -914,10 +1225,12 @@
     renderSidebar();
     renderMiniToc(ch);
     syncNotesDrawerToChapter();
+    applyChapterHighlights(ch.id);
 
     if (anchorId) {
       setTimeout(() => {
-        scrollToId(anchorId);
+        if (highlightQuery) highlightAndScrollMatch(anchorId, highlightQuery);
+        else scrollToId(anchorId);
         updateReadingProgressAndSpy();
       }, 60);
     } else {
@@ -1376,7 +1689,7 @@
             sub: snippet,
             action: () => {
               switchView("reader", true);
-              openChapter(item.chId, item.secId);
+              openChapter(item.chId, item.secId, query);
             },
           });
         }
@@ -1416,9 +1729,16 @@
     }
 
     let debounceT = null;
+    inp.addEventListener("focus", () => {
+      ensureFullSearchIndex().then(() => {
+        if (inp.value.trim()) renderHits(inp.value);
+      });
+    });
     inp.addEventListener("input", () => {
-      clearTimeout(debounceT);
-      debounceT = setTimeout(() => renderHits(inp.value), 90);
+      ensureFullSearchIndex().then(() => {
+        clearTimeout(debounceT);
+        debounceT = setTimeout(() => renderHits(inp.value), 70);
+      });
     });
 
     inp.addEventListener("keydown", (e) => {
@@ -1521,6 +1841,18 @@
     onPianoInput(midi, isFromMidi, heldSet) {
       if (window.LaitzWorkbench && window.LaitzWorkbench.handleLiveMidiInput) {
         window.LaitzWorkbench.handleLiveMidiInput(midi, isFromMidi, heldSet);
+      }
+    },
+    recordQuizAnswer(quizId, qIdx, isRight) {
+      if (!Array.isArray(state.wrongQuestions)) state.wrongQuestions = [];
+      const key = `${quizId}::${qIdx}`;
+      const pos = state.wrongQuestions.indexOf(key);
+      if (!isRight && pos < 0) {
+        state.wrongQuestions.push(key);
+        saveState();
+      } else if (isRight && pos >= 0) {
+        state.wrongQuestions.splice(pos, 1);
+        saveState();
       }
     },
     recordQuizScore(quizId, right, total) {
@@ -1734,11 +2066,99 @@
     });
   }
 
+  // ================= TEXT-SELECTION HIGHLIGHT & EXCERPT TOOLBAR =================
+  function setupTextSelectionTools() {
+    const bar = document.getElementById("selection-toolbar");
+    const btnHl = document.getElementById("btn-sel-highlight");
+    const btnEx = document.getElementById("btn-sel-excerpt");
+    const btnGl = document.getElementById("btn-sel-glossary");
+    let lastSel = null;
+
+    function hideBar() {
+      bar.classList.add("hidden");
+      lastSel = null;
+    }
+
+    document.addEventListener("mouseup", () => {
+      setTimeout(() => {
+        if (state.view !== "reader") return hideBar();
+        const sel = window.getSelection();
+        if (!sel || sel.isCollapsed || !sel.rangeCount) return hideBar();
+        const text = sel.toString().trim();
+        if (text.length < 2 || text.length > 260) return hideBar();
+        const range = sel.getRangeAt(0);
+        const container = range.commonAncestorContainer;
+        const el = container.nodeType === 1 ? container : container.parentElement;
+        const sec = el && el.closest("#reader-article .reader-section");
+        if (!sec) return hideBar();
+
+        const rect = range.getBoundingClientRect();
+        if (!rect || (rect.width === 0 && rect.height === 0)) return hideBar();
+
+        lastSel = { text, secId: sec.id };
+        bar.classList.remove("hidden");
+        const barW = bar.offsetWidth || 250;
+        const left = Math.max(12, Math.min(rect.left + rect.width / 2 - barW / 2, window.innerWidth - barW - 12));
+        const top = Math.max(66, rect.top - 44);
+        bar.style.left = `${left}px`;
+        bar.style.top = `${top}px`;
+      }, 15);
+    });
+
+    document.addEventListener("mousedown", (e) => {
+      if (!e.target.closest("#selection-toolbar")) hideBar();
+    });
+
+    btnHl.onclick = () => {
+      if (!lastSel) return;
+      const chId = state.chapterId;
+      if (!state.highlights) state.highlights = {};
+      if (!Array.isArray(state.highlights[chId])) state.highlights[chId] = [];
+      const hl = { id: `hl_${Date.now()}`, secId: lastSel.secId, text: lastSel.text };
+      state.highlights[chId].push(hl);
+      saveState();
+      applyChapterHighlights(chId);
+      window.getSelection().removeAllRanges();
+      hideBar();
+      showToast("🖍 已添加荧光高亮（点击高亮文字可随时取消）");
+    };
+
+    btnEx.onclick = () => {
+      if (!lastSel) return;
+      const chId = state.chapterId;
+      if (!state.notes) state.notes = {};
+      const prev = (state.notes[chId] || "").trim();
+      const quote = `> 「${lastSel.text}」`;
+      state.notes[chId] = prev ? `${prev}\n\n${quote}` : quote;
+      saveState();
+      syncNotesDrawerToChapter();
+      renderSidebar();
+      window.getSelection().removeAllRanges();
+      hideBar();
+      openNotesDrawer();
+      showToast("📝 已摘录至本章学习笔记");
+    };
+
+    btnGl.onclick = () => {
+      if (!lastSel) return;
+      const q = lastSel.text.slice(0, 24);
+      window.getSelection().removeAllRanges();
+      hideBar();
+      switchView("glossary");
+      document.getElementById("glossary-filter-input").value = q;
+      glossaryActiveCat = "全部";
+      glossaryActiveLetter = "全部";
+      glossaryMode = "grid";
+      renderGlossaryView();
+    };
+  }
+
   // ================= BOOTSTRAP =================
   function init() {
     applyPreferences();
     setupSettingsPopover();
     setupSearch();
+    setupTextSelectionTools();
     setupMidiUI();
     setupKeyboardShortcuts();
 

@@ -1284,3 +1284,126 @@ body.stand-mode.piano-open .now-playing-bar { bottom: 244px; }
   .satb-editor-grid { grid-template-columns: repeat(2, 1fr); }
   .ear-opts-grid { grid-template-columns: 1fr; }
 }
+
+/* ================= SATB TONAL LABELS, SELECTION HIGHLIGHTER, DASHBOARD & A4 PRINT ================= */
+.satb-key-lbl { font-size: 12px; fill: var(--ink-muted); font-weight: 700; }
+.satb-rn-lbl { font-size: 13.5px; fill: var(--accent); font-weight: 700; font-family: var(--font-serif); }
+.satb-rn-chip {
+  font-size: 11px; color: var(--accent); background: var(--accent-soft);
+  padding: 1px 6px; border-radius: 5px; margin-left: 4px; font-weight: 700;
+}
+.satb-col.recording { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+
+/* Floating Selection Toolbar & User Highlights */
+.selection-toolbar {
+  position: fixed; z-index: 165;
+  display: flex; gap: 4px; padding: 5px 7px;
+  background: var(--ink); color: var(--bg);
+  border-radius: 99px; box-shadow: var(--shadow);
+}
+.sel-btn {
+  border: none; background: transparent; color: var(--bg);
+  padding: 4px 10px; border-radius: 99px; font-size: 12px; font-weight: 600; cursor: pointer;
+  white-space: nowrap;
+}
+.sel-btn:hover { background: rgba(255, 255, 255, 0.16); }
+
+mark.user-hl {
+  background: var(--mark-bg); color: var(--ink);
+  border-radius: 3px; padding: 0 2px; cursor: pointer;
+  border-bottom: 1.5px solid var(--gold);
+}
+mark.search-jump-mark {
+  background: #ff9c6e; color: #1d1c1a; border-radius: 4px; padding: 1px 3px;
+  animation: jumpPulse 2.4s ease-out;
+}
+@keyframes jumpPulse {
+  0% { box-shadow: 0 0 0 6px rgba(255, 120, 60, 0.55); }
+  100% { box-shadow: 0 0 0 0 rgba(255, 120, 60, 0); }
+}
+
+/* Learning Overview Dashboard */
+.dash-kpi-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 20px;
+}
+.dash-kpi-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  padding: 16px 18px; box-shadow: var(--shadow);
+}
+.dash-kpi-lbl { font-size: 12px; color: var(--ink-muted); margin-bottom: 6px; }
+.dash-kpi-val { font-size: 26px; font-weight: 800; color: var(--accent); line-height: 1.15; }
+.dash-kpi-sub { font-size: 12px; color: var(--ink-muted); margin-top: 4px; }
+
+.dash-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 14px;
+  padding: 20px 22px; margin-bottom: 18px; box-shadow: var(--shadow);
+}
+.dash-card h3 { margin: 0 0 12px; font-size: 17px; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.dash-part-row {
+  display: grid; grid-template-columns: 220px 1fr 78px 86px; align-items: center; gap: 12px;
+  padding: 8px 0; border-bottom: 1px dashed var(--border); font-size: 13px;
+}
+.dash-part-row:last-child { border-bottom: none; }
+.dash-part-bar { height: 8px; background: var(--surface-alt); border-radius: 99px; overflow: hidden; }
+.dash-part-fill { height: 100%; background: var(--ok); border-radius: 99px; transition: width 0.25s; }
+.dash-hl-item {
+  display: flex; justify-content: space-between; align-items: flex-start; gap: 12px;
+  padding: 10px 12px; border-radius: 9px; background: var(--bg); border: 1px solid var(--border);
+  margin-bottom: 8px;
+}
+.dash-hl-quote { font-family: var(--font-serif); font-size: 14px; line-height: 1.6; }
+.dash-hl-meta { font-size: 11.5px; color: var(--ink-muted); margin-top: 4px; }
+
+@media (max-width: 920px) {
+  .dash-kpi-grid { grid-template-columns: repeat(2, 1fr); }
+  .dash-part-row { grid-template-columns: 1fr auto; }
+  .dash-part-bar { grid-column: 1 / -1; }
+}
+
+/* ================= A4 PRINTABLE STUDY HANDOUT STYLES (@media print) ================= */
+@media print {
+  @page { size: A4; margin: 16mm 14mm; }
+  html, body {
+    background: #ffffff !important;
+    color: #111111 !important;
+    font-size: 11pt !important;
+    line-height: 1.55 !important;
+  }
+  .top-bar, .reading-progress-track, .sidebar, .sidebar-backdrop,
+  .floating-tools, .mini-toc-popover, .notes-drawer, .piano-drawer,
+  .now-playing-bar, .settings-popover, .term-popover, .lightbox,
+  .modal-backdrop, .selection-toolbar, .toast,
+  .hero-actions, .chapter-pager, .audio-bar, .btn-zoom-score,
+  .web-widget-callout, .lab-mount {
+    display: none !important;
+  }
+  .app-shell, .main-viewport, .reader-article {
+    display: block !important;
+    width: 100% !important;
+    max-width: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+  .chapter-hero-banner, .reader-section {
+    box-shadow: none !important;
+    border: none !important;
+    background: #ffffff !important;
+    padding: 6px 0 12px !important;
+    margin-bottom: 10px !important;
+  }
+  .chapter-hero-banner { border-bottom: 2px solid #8b1e24 !important; margin-bottom: 16px !important; }
+  .boxed-text.examples, .boxed-text.learning-objectives, .boxed-text.key-points,
+  .boxed-text.FT2, .boxed-text.FT3, figure.fig {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    background: #fafafa !important;
+    border-color: #cccccc !important;
+  }
+  figure.fig img.scaled {
+    filter: none !important;
+    max-height: 215mm !important;
+    border: none !important;
+  }
+  .reader-section img.inline { filter: none !important; }
+  a { color: #111111 !important; text-decoration: none !important; }
+}

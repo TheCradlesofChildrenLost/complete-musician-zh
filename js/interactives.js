@@ -63,10 +63,13 @@
     { name: "德国增六和弦（Ger⁺⁶，以 F 调计）", rootPc: 5, pcs: [1, 5, 8, 11] },
   ];
 
-  // Helper: render crisp SVG Grand Staff for any set of active MIDI note numbers
-  function renderMiniGrandStaffSVG(midiList) {
-    const stepMap = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6]; // C, C#, D, D#, E, F, F#, G, G#, A, A#, B
-    const isSharpMap = [0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0];
+  // Helper: render crisp SVG Grand Staff for any set of active MIDI note numbers (supports sharp/flat spelling!)
+  function renderMiniGrandStaffSVG(midiList, preferFlat = false) {
+    const stepMapSharp = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6]; // C, C#, D, D#, E, F, F#, G, G#, A, A#, B
+    const stepMapFlat = [0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6]; // C, Db, D, Eb, E, F, Gb, G, Ab, A, Bb, B
+    const isAccMap = [0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0];
+    const stepMap = preferFlat ? stepMapFlat : stepMapSharp;
+    const accGlyph = preferFlat ? "♭" : "♯";
     // Treble lines: E4(30), G4(32), B4(34), D5(36), F5(38) -> y = 52 - (diat - 30) * 4
     // Bass lines: G2(18), B2(20), D3(22), F3(24), A3(26) -> y = 104 - (diat - 18) * 4
     const trebleLines = [20, 28, 36, 44, 52];
@@ -86,15 +89,13 @@
       const oct = Math.floor(m / 12) - 1;
       const pc = ((m % 12) + 12) % 12;
       const diat = oct * 7 + stepMap[pc]; // C4 = 28
-      const sharp = isSharpMap[pc];
+      const hasAcc = isAccMap[pc];
       const inTreble = m >= 60;
       const y = inTreble ? 52 - (diat - 30) * 4 : 104 - (diat - 18) * 4;
       const clampedY = Math.max(8, Math.min(118, y));
-      // Slight horizontal offset for adjacent seconds
       const prevM = idx > 0 ? uniq[idx - 1] : -99;
       const x = m - prevM <= 2 ? 106 : 92;
 
-      // Ledger lines for Middle C4 (diat 28) or above/below staves
       if (inTreble && diat <= 28) {
         for (let d = 28; d >= diat; d -= 2) {
           const ly = 52 - (d - 30) * 4;
@@ -117,8 +118,8 @@
         }
       }
 
-      if (sharp) {
-        notesSvg += `<text x="${x - 14}" y="${clampedY + 4}" class="gs-acc">♯</text>`;
+      if (hasAcc) {
+        notesSvg += `<text x="${x - 14}" y="${clampedY + 4}" class="gs-acc">${accGlyph}</text>`;
       }
       notesSvg += `<ellipse cx="${x}" cy="${clampedY}" rx="5.6" ry="4" transform="rotate(-18 ${x} ${clampedY})" class="gs-note"/>`;
     });
@@ -140,6 +141,7 @@
       this.octaves = 2;
       this.showEnharmonics = true;
       this.showStaff = true;
+      this.preferFlat = false;
       this.highlighted = new Set();
       this.midiPressed = new Set();
       this.demoLit = new Set();
@@ -161,7 +163,7 @@
       const box = this.container.querySelector("#piano-live-staff");
       if (!box) return;
       const active = new Set([...this.midiPressed, ...this.demoLit]);
-      box.innerHTML = renderMiniGrandStaffSVG(Array.from(active));
+      box.innerHTML = renderMiniGrandStaffSVG(Array.from(active), this.preferFlat);
     }
 
     bindAudioVisualizer() {
@@ -397,6 +399,7 @@
               <option value="chromatic" ${this.drillMode === "chromatic" ? "selected" : ""}>🎯 23/24 弹拿波里与增六</option>
             </select>
             <button class="piano-ctrl-btn ${this.showStaff ? "active" : ""}" data-act="toggle-staff" title="展开/收起实时动态五线谱">🎼 大谱表</button>
+            <button class="piano-ctrl-btn ${this.preferFlat ? "active" : ""}" data-act="toggle-acc" title="切换大谱表黑键记谱偏好（升号♯ / 降号♭）">${this.preferFlat ? "♭ 降号记谱" : "♯ 升号记谱"}</button>
             <button class="piano-ctrl-btn" data-act="oct-down" title="降低八度">◀ 降八度</button>
             <span class="piano-oct-label">C${this.baseOctave}–C${this.baseOctave + this.octaves}</span>
             <button class="piano-ctrl-btn" data-act="oct-up" title="升高八度">升八度 ▶</button>
@@ -405,7 +408,7 @@
         </div>
         <div id="piano-drill-bar" class="piano-drill-bar hidden"></div>
         <div class="piano-stage-flex">
-          <div id="piano-live-staff" class="piano-live-staff ${this.showStaff ? "" : "hidden"}">${renderMiniGrandStaffSVG(Array.from(this.midiPressed))}</div>
+          <div id="piano-live-staff" class="piano-live-staff ${this.showStaff ? "" : "hidden"}">${renderMiniGrandStaffSVG(Array.from(this.midiPressed), this.preferFlat)}</div>
           <div class="piano-keys-stage">
             <div class="white-keys-row">${whiteHtml}</div>
             <div class="black-keys-layer">${blackHtml}</div>
@@ -440,6 +443,10 @@
       };
       this.container.querySelector('[data-act="toggle-staff"]').onclick = () => {
         this.showStaff = !this.showStaff;
+        this.render();
+      };
+      this.container.querySelector('[data-act="toggle-acc"]').onclick = () => {
+        this.preferFlat = !this.preferFlat;
         this.render();
       };
       this.container.querySelector('[data-act="clear-hl"]').onclick = () => {
@@ -3449,7 +3456,12 @@
       });
       container.querySelectorAll(".quiz-opt").forEach((b) => {
         b.onclick = () => {
-          answers[parseInt(b.dataset.qi, 10)] = parseInt(b.dataset.oi, 10);
+          const qi = parseInt(b.dataset.qi, 10);
+          const oi = parseInt(b.dataset.oi, 10);
+          answers[qi] = oi;
+          if (window.LaitzApp && window.LaitzApp.recordQuizAnswer) {
+            window.LaitzApp.recordQuizAnswer(quizId, qi, oi === qData.questions[qi].ans);
+          }
           const doneNow = answers.filter((a) => a !== null).length;
           if (doneNow === qData.questions.length && window.LaitzApp && window.LaitzApp.recordQuizScore) {
             const rightNow = answers.filter((a, i) => a === qData.questions[i].ans).length;
@@ -3481,5 +3493,8 @@
       else if (labId in PART2_LAB_CONFIGS) mountHarmonicLab(el, labId);
     },
     mountQuiz,
+    getQuizData(quizId) {
+      return QUIZZES[quizId] || null;
+    },
   };
 })();

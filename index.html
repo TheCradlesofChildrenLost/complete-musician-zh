@@ -27,9 +27,10 @@
     </div>
 
     <nav class="top-tabs" aria-label="主视图切换">
-      <button class="top-tab active" data-view="reader">📖 教材正文</button>
-      <button class="top-tab" data-view="labs">🎛 交互实验室 <span class="tab-count">35</span></button>
-      <button class="top-tab" data-view="glossary">📚 标准术语表 <span class="tab-count">501</span></button>
+      <button class="top-tab active" data-view="reader">📖 正文</button>
+      <button class="top-tab" data-view="labs">🎛 实验室 <span class="tab-count">35</span></button>
+      <button class="top-tab" data-view="glossary">📚 术语 <span class="tab-count">501</span></button>
+      <button class="top-tab" data-view="dashboard">📊 总览</button>
     </nav>
 
     <div class="top-right">
@@ -246,7 +247,19 @@
           <div id="glossary-flashcards" class="hidden"></div>
         </div>
       </div>
+
+      <!-- Learning Overview Dashboard & Wrong-Questions Bank View -->
+      <div id="view-dashboard" class="view-pane">
+        <div id="dashboard-root" class="pane-container"></div>
+      </div>
     </main>
+  </div>
+
+  <!-- Floating Text-Selection Highlight / Excerpt Toolbar -->
+  <div id="selection-toolbar" class="selection-toolbar hidden" role="toolbar" aria-label="划词标注工具">
+    <button id="btn-sel-highlight" class="sel-btn">🖍 荧光标亮</button>
+    <button id="btn-sel-excerpt" class="sel-btn">📝 摘录进笔记</button>
+    <button id="btn-sel-glossary" class="sel-btn">🔍 查术语</button>
   </div>
 
   <!-- Floating Quick-Action Cluster (Reader View) -->

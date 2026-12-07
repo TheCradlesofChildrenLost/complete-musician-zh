@@ -646,7 +646,7 @@
     };
   }
 
-  // ================= SATB FOUR-PART VOICE-LEADING CHECKER (Ch 5–24) =================
+  // ================= SATB FOUR-PART VOICE-LEADING CHECKER (Ch 5–24 · TONAL & MIDI CAPTURE) =================
   const VOICE_NAMES = ["S 女高", "A 女低", "T 男高", "B 男低"];
   const VOICE_RANGES = [
     [60, 79], // S: C4..G5
@@ -655,62 +655,133 @@
     [40, 62], // B: E2..D4
   ];
 
+  const SATB_KEYS = [
+    { id: "C", label: "C 大调", tonic: 0, mode: "major", flat: false },
+    { id: "G", label: "G 大调 (1♯)", tonic: 7, mode: "major", flat: false },
+    { id: "D", label: "D 大调 (2♯)", tonic: 2, mode: "major", flat: false },
+    { id: "F", label: "F 大调 (1♭)", tonic: 5, mode: "major", flat: true },
+    { id: "Bb", label: "B♭ 大调 (2♭)", tonic: 10, mode: "major", flat: true },
+    { id: "Eb", label: "E♭ 大调 (3♭)", tonic: 3, mode: "major", flat: true },
+    { id: "a", label: "a 小调", tonic: 9, mode: "minor", flat: false },
+    { id: "c", label: "c 小调 (3♭)", tonic: 0, mode: "minor", flat: true },
+    { id: "d", label: "d 小调 (1♭)", tonic: 2, mode: "minor", flat: true },
+    { id: "g", label: "g 小调 (2♭)", tonic: 7, mode: "minor", flat: true },
+  ];
+
   const SATB_PRESETS = [
     {
       name: "✓ 标准乐句模型 I – IV – V⁷ – I",
+      keyId: "C",
       chords: [
-        [72, 64, 55, 48], // C5 E4 G3 C3
-        [72, 65, 57, 53], // C5 F4 A3 F3
-        [71, 65, 55, 55], // B4 F4 G3 G3 (actually let's use G2=43 in bass!)
+        [72, 64, 55, 48],
+        [72, 65, 57, 53],
+        [71, 65, 55, 43],
         [72, 64, 55, 48],
       ],
     },
     {
-      name: "✕ 错误示范（平行五/八度 + 超距）",
+      name: "✕ 错误示范（平行五/八度 + 重复导音 + 七音未解决）",
+      keyId: "C",
       chords: [
-        [76, 67, 60, 48], // E5 G4 C4 C3
-        [77, 69, 62, 50], // F5 A4 D4 D3 (parallel P5 & P8!)
-        [79, 64, 55, 43], // G5 E4 G3 G2 (S-A = 15 > P8!)
-        [72, 64, 55, 48],
+        [76, 67, 60, 48],
+        [77, 69, 62, 50], // parallel P5 & P8
+        [71, 65, 59, 43], // doubled leading tone B + F(7th)
+        [76, 67, 60, 48], // unresolved 7th F->G & S B->E
       ],
     },
     {
       name: "✓ 拿波里进行 i – N⁶ – V – i（c 小调）",
+      keyId: "c",
       chords: [
-        [72, 63, 55, 48], // C5 Eb4 G3 C3
-        [73, 65, 56, 53], // Db5 F4 Ab3 F3 (N6)
-        [71, 62, 55, 55], // B4 D4 G3 G3 -> bass G2=43 below
+        [72, 63, 55, 48],
+        [73, 65, 56, 53],
+        [71, 62, 55, 43],
         [72, 63, 55, 48],
       ],
     },
     {
       name: "✓ 德国增六解决 i – Ger⁺⁶ – V⁶₄ – V（c 小调）",
+      keyId: "c",
       chords: [
-        [72, 63, 55, 48], // C5 Eb4 G3 C3
-        [72, 66, 63, 56], // C5 F#4 Eb4 Ab3 (Ger+6)
-        [72, 67, 63, 55], // C5 G4 Eb4 G3 (cad 6/4)
-        [71, 67, 62, 55], // B4 G4 D4 G3 (V)
+        [72, 63, 55, 48],
+        [72, 66, 63, 56],
+        [72, 67, 63, 55],
+        [71, 67, 62, 55],
       ],
     },
   ];
-  // Fix bass G2 (43) in presets 0 & 2 for textbook-perfect voice leading
-  SATB_PRESETS[0].chords[2] = [71, 65, 55, 43];
-  SATB_PRESETS[2].chords[2] = [71, 62, 55, 43];
 
-  function midiNameSimple(m) {
+  function midiNameSimple(m, preferFlat = false) {
     const oct = Math.floor(m / 12) - 1;
-    return `${PC_NAMES_SHARP[mod12(m)]}${oct}`;
+    const arr = preferFlat ? PC_NAMES_FLAT : PC_NAMES_SHARP;
+    return `${arr[mod12(m)]}${oct}`;
   }
 
-  function checkSATB(chords) {
+  function analyzeRomanNumeral(chord, keyObj = SATB_KEYS[0]) {
+    const t = keyObj.tonic;
+    const isMin = keyObj.mode === "minor";
+    const rels = new Set(chord.map((m) => mod12(m - t)));
+    const bass = mod12(chord[3] - t);
+    const has = (x) => rels.has(x);
+    const hasAll = (arr) => arr.every((x) => rels.has(x));
+
+    // Chromatic harmonies first
+    if (hasAll([8, 0, 3, 6])) return "Ger⁺⁶";
+    if (hasAll([8, 0, 2, 6])) return "Fr⁺⁶";
+    if (hasAll([8, 0, 6]) && rels.size === 3) return "It⁺⁶";
+    if (hasAll([1, 5, 8]) && rels.size <= 3) return bass === 5 ? "N⁶" : bass === 1 ? "N" : "N⁶₄";
+    if (hasAll([0, 3, 6, 9])) return "ct°⁷";
+
+    // Dominant seventh (7, 11, 5, optional 2)
+    if (hasAll([7, 11, 5]) && !has(0)) {
+      if (bass === 7) return "V⁷";
+      if (bass === 11) return "V⁶₅";
+      if (bass === 2) return "V⁴₃";
+      if (bass === 5) return "V⁴₂";
+    }
+    // Leading-tone seventh (11, 2, 5, 8 or 9)
+    if (hasAll([11, 2, 5, 8])) return bass === 11 ? "vii°⁷" : "vii°";
+    if (hasAll([11, 2, 5, 9])) return bass === 11 ? "viiø⁷" : "viiø";
+    // Supertonic seventh
+    if (hasAll([2, 5, 9, 0])) return bass === 5 ? "ii⁶₅" : bass === 2 ? "ii⁷" : "ii⁴₃";
+    if (hasAll([2, 5, 8, 0])) return bass === 5 ? "iiø⁶₅" : "iiø⁷";
+
+    // Triads & inversions
+    const invTriad = (root, third, fifth, sym) => {
+      if (bass === root) return sym;
+      if (bass === third) return `${sym}⁶`;
+      if (bass === fifth) return `${sym}⁶₄`;
+      return sym;
+    };
+
+    if (hasAll([0, 4, 7]) && rels.size === 3) return invTriad(0, 4, 7, "I");
+    if (hasAll([0, 3, 7]) && rels.size === 3) return bass === 7 ? "Cad⁶₄" : invTriad(0, 3, 7, "i");
+    if (hasAll([7, 11, 2]) && rels.size === 3) return invTriad(7, 11, 2, "V");
+    if (hasAll([7, 11]) && rels.size === 2) return "V";
+    if (hasAll([5, 9, 0]) && rels.size === 3) return invTriad(5, 9, 0, "IV");
+    if (hasAll([5, 8, 0]) && rels.size === 3) return invTriad(5, 8, 0, "iv");
+    if (hasAll([2, 5, 9]) && rels.size === 3) return invTriad(2, 5, 9, "ii");
+    if (hasAll([2, 5, 8]) && rels.size === 3) return invTriad(2, 5, 8, "ii°");
+    if (hasAll([9, 0, 4]) && rels.size === 3) return invTriad(9, 0, 4, "vi");
+    if (hasAll([8, 0, 3]) && rels.size === 3) return invTriad(8, 0, 3, "VI");
+    if (hasAll([4, 7, 11]) && rels.size === 3) return invTriad(4, 7, 11, "iii");
+    if (hasAll([3, 7, 10]) && rels.size === 3) return invTriad(3, 7, 10, "III");
+    if (hasAll([11, 2, 5]) && rels.size === 3) return invTriad(11, 2, 5, "vii°");
+    return isMin ? "和弦" : "和弦";
+  }
+
+  function checkSATB(chords, keyObj = SATB_KEYS[0]) {
     const issues = []; // { type: "err"|"warn", chordIdx, voices: [v1, v2], msg }
     const pairs = [
       [0, 1], [0, 2], [0, 3],
       [1, 2], [1, 3], [2, 3],
     ];
+    const t = keyObj ? keyObj.tonic : 0;
+    const romans = chords.map((ch) => analyzeRomanNumeral(ch, keyObj));
 
     for (let c = 0; c < chords.length; c++) {
       const ch = chords[c];
+      const rn = romans[c];
       // 1. Voice crossing & spacing
       for (let v = 0; v < 3; v++) {
         if (ch[v] < ch[v + 1]) {
@@ -718,7 +789,7 @@
             type: "err",
             chordIdx: c,
             voices: [v, v + 1],
-            msg: `第 ${c + 1} 和弦：${VOICE_NAMES[v]} 低于 ${VOICE_NAMES[v + 1]}（声部交叉）`,
+            msg: `第 ${c + 1} 和弦（${rn}）：${VOICE_NAMES[v]} 低于 ${VOICE_NAMES[v + 1]}（声部交叉）`,
           });
         }
       }
@@ -727,7 +798,7 @@
           type: "err",
           chordIdx: c,
           voices: [0, 1],
-          msg: `第 ${c + 1} 和弦：女高与女低间距超过八度（${ch[0] - ch[1]} 半音）`,
+          msg: `第 ${c + 1} 和弦（${rn}）：女高与女低间距超过八度（${ch[0] - ch[1]} 半音）`,
         });
       }
       if (ch[1] - ch[2] > 12) {
@@ -735,10 +806,27 @@
           type: "err",
           chordIdx: c,
           voices: [1, 2],
-          msg: `第 ${c + 1} 和弦：女低与男高间距超过八度（${ch[1] - ch[2]} 半音）`,
+          msg: `第 ${c + 1} 和弦（${rn}）：女低与男高间距超过八度（${ch[1] - ch[2]} 半音）`,
         });
       }
-      // 2. Vocal range check
+
+      // 2. Tonal Doubling check: Doubled Leading Tone (7^ = rel 11) in V / V7 / vii°
+      if (/^(V|vii)/.test(rn)) {
+        const ltVoices = [];
+        for (let v = 0; v < 4; v++) {
+          if (mod12(ch[v] - t) === 11) ltVoices.push(v);
+        }
+        if (ltVoices.length >= 2) {
+          issues.push({
+            type: "err",
+            chordIdx: c,
+            voices: ltVoices.slice(0, 2),
+            msg: `第 ${c + 1} 和弦（${rn}）：${ltVoices.map((v) => VOICE_NAMES[v]).join(" 与 ")}【重复导音 7̂】（倾向音不可重复）`,
+          });
+        }
+      }
+
+      // 3. Vocal range check
       for (let v = 0; v < 4; v++) {
         const [lo, hi] = VOICE_RANGES[v];
         if (ch[v] < lo || ch[v] > hi) {
@@ -746,14 +834,45 @@
             type: "warn",
             chordIdx: c,
             voices: [v],
-            msg: `第 ${c + 1} 和弦：${VOICE_NAMES[v]}（${midiNameSimple(ch[v])}）超出常规人声音域（${midiNameSimple(lo)}–${midiNameSimple(hi)}）`,
+            msg: `第 ${c + 1} 和弦：${VOICE_NAMES[v]}（${midiNameSimple(ch[v], keyObj.flat)}）超出常规人声音域`,
           });
         }
       }
 
-      // 3. Pairwise transitions c -> c+1
+      // 4. Pairwise transitions c -> c+1
       if (c < chords.length - 1) {
         const nx = chords[c + 1];
+        const nextRn = romans[c + 1];
+
+        // Tonal Tendency-Tone Resolutions:
+        // (a) Outer-voice (Soprano) Leading Tone 7^ -> 1^ on V/V7/vii° -> I/i/vi/VI
+        if (/^(V|vii)/.test(rn) && /^(I|i|vi|VI)/.test(nextRn) && !/^ii/.test(nextRn)) {
+          if (mod12(ch[0] - t) === 11 && nx[0] - ch[0] !== 1) {
+            issues.push({
+              type: "err",
+              chordIdx: c,
+              voices: [0],
+              msg: `第 ${c + 1}→${c + 2} 和弦（${rn}→${nextRn}）：女高音导音 7̂ 未半音上行解决至主音 1̂`,
+            });
+          }
+        }
+        // (b) Dominant Seventh chordal 7th (4^ = rel 5) -> 3^ (rel 4 or 3) downward step on V7 -> I/i
+        if (/^V(⁷|⁶₅|⁴₃|⁴₂)/.test(rn) && /^(I|i)(?!i)/.test(nextRn)) {
+          for (let v = 0; v < 4; v++) {
+            if (mod12(ch[v] - t) === 5) {
+              const step = nx[v] - ch[v];
+              if (step !== -1 && step !== -2) {
+                issues.push({
+                  type: "err",
+                  chordIdx: c,
+                  voices: [v],
+                  msg: `第 ${c + 1}→${c + 2} 和弦（${rn}→${nextRn}）：${VOICE_NAMES[v]}的属七和弦七音（4̂）未下行级进解决至 3̂`,
+                });
+              }
+            }
+          }
+        }
+
         // Voice overlap check
         for (let v = 0; v < 3; v++) {
           if (nx[v] < ch[v + 1] || nx[v + 1] > ch[v]) {
@@ -770,7 +889,7 @@
           const d2 = nx[v2] - ch[v2];
           const iv1 = Math.abs(ch[v1] - ch[v2]) % 12;
           const iv2 = Math.abs(nx[v1] - nx[v2]) % 12;
-          if (d1 === 0 && d2 === 0) continue; // static repetition allowed
+          if (d1 === 0 && d2 === 0) continue;
 
           const sameDir = (d1 > 0 && d2 > 0) || (d1 < 0 && d2 < 0);
           const oppDir = (d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0);
@@ -822,9 +941,12 @@
     return issues;
   }
 
-  function renderSATBGrandStaffSVG(chords, issues) {
-    const stepMap = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
-    const sharpMap = [0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0];
+  function renderSATBGrandStaffSVG(chords, issues, keyObj = SATB_KEYS[0]) {
+    const stepMapSharp = [0, 0, 1, 1, 2, 3, 3, 4, 4, 5, 5, 6];
+    const stepMapFlat = [0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6];
+    const accMap = [0, 1, 0, 1, 0, 0, 1, 0, 1, 0, 1, 0];
+    const stepMap = keyObj.flat ? stepMapFlat : stepMapSharp;
+    const accGlyph = keyObj.flat ? "♭" : "♯";
     const trebleLines = [26, 36, 46, 56, 66];
     const bassLines = [96, 106, 116, 126, 136];
     const xs = [110, 210, 310, 410];
@@ -833,7 +955,7 @@
       const oct = Math.floor(midi / 12) - 1;
       const pc = mod12(midi);
       const diat = oct * 7 + stepMap[pc];
-      const inTreble = vIdx <= 1; // S & A on treble, T & B on bass
+      const inTreble = vIdx <= 1;
       return inTreble ? 66 - (diat - 30) * 5 : 136 - (diat - 18) * 5;
     }
 
@@ -844,8 +966,8 @@
     svg += `<line x1="465" y1="26" x2="465" y2="136" class="gs-bar"/>`;
     svg += `<text x="27" y="61" class="gs-clef treble">𝄞</text>`;
     svg += `<text x="28" y="125" class="gs-clef bass">𝄢</text>`;
+    svg += `<text x="24" y="168" class="satb-key-lbl">${keyObj.label}：</text>`;
 
-    // Draw red error transition lines first
     issues.forEach((is) => {
       if (is.pairTransition && is.voices.length === 2) {
         const c = is.chordIdx;
@@ -860,15 +982,14 @@
       }
     });
 
-    // Draw 4 chords
     chords.forEach((ch, c) => {
-      svg += `<text x="${xs[c]}" y="158" text-anchor="middle" class="satb-ch-lbl">和弦 ${c + 1}</text>`;
+      const rn = analyzeRomanNumeral(ch, keyObj);
+      svg += `<text x="${xs[c]}" y="168" text-anchor="middle" class="satb-rn-lbl">${rn}</text>`;
       ch.forEach((m, v) => {
         const y = voiceY(m, v);
         const pc = mod12(m);
         const stemUp = v === 0 || v === 2;
         const x = xs[c];
-        // Ledger lines for Middle C4 (diat 28)
         const oct = Math.floor(m / 12) - 1;
         const diat = oct * 7 + stepMap[pc];
         if (v <= 1 && diat <= 28) {
@@ -882,8 +1003,8 @@
             svg += `<line x1="${x - 11}" y1="${ly}" x2="${x + 11}" y2="${ly}" class="gs-ledger"/>`;
           }
         }
-        if (sharpMap[pc]) {
-          svg += `<text x="${x - 15}" y="${y + 4}" class="gs-acc">♯</text>`;
+        if (accMap[pc]) {
+          svg += `<text x="${x - 15}" y="${y + 4}" class="gs-acc">${accGlyph}</text>`;
         }
         svg += `<ellipse cx="${x}" cy="${y}" rx="6.2" ry="4.5" transform="rotate(-18 ${x} ${y})" class="gs-note"/>`;
         const sx = stemUp ? x + 5.5 : x - 5.5;
@@ -892,51 +1013,95 @@
       });
     });
 
-    return `<svg viewBox="0 0 485 168" class="satb-staff-svg" role="img" aria-label="SATB 四部和声大谱表">${svg}</svg>`;
+    return `<svg viewBox="0 0 485 180" class="satb-staff-svg" role="img" aria-label="SATB 四部和声大谱表">${svg}</svg>`;
   }
+
+  let activeSatbMidiHandler = null;
 
   function mountSATBChecker(container) {
     let chords = SATB_PRESETS[0].chords.map((r) => r.slice());
+    let keyId = SATB_PRESETS[0].keyId;
+    let recordingChordIdx = -1;
+    let captureBuf = [];
+
+    activeSatbMidiHandler = (midi, isFromMidi, heldSet) => {
+      if (recordingChordIdx < 0 || !container.isConnected) return;
+      if (isFromMidi && heldSet && heldSet.size >= 4) {
+        const four = Array.from(heldSet).sort((a, b) => b - a).slice(0, 4);
+        chords[recordingChordIdx] = four;
+        recordingChordIdx = -1;
+        captureBuf = [];
+        render();
+        return;
+      }
+      if (!captureBuf.includes(midi)) captureBuf.push(midi);
+      if (captureBuf.length >= 4) {
+        chords[recordingChordIdx] = captureBuf.slice(0, 4).sort((a, b) => b - a);
+        recordingChordIdx = -1;
+        captureBuf = [];
+        render();
+      } else {
+        render();
+      }
+    };
 
     function render() {
-      const issues = checkSATB(chords);
+      const keyObj = SATB_KEYS.find((k) => k.id === keyId) || SATB_KEYS[0];
+      const issues = checkSATB(chords, keyObj);
       const errCount = issues.filter((i) => i.type === "err").length;
       const warnCount = issues.filter((i) => i.type === "warn").length;
 
       container.innerHTML = `
         <div class="wb-presets">
+          <select id="satb-key-select" class="piano-ctrl-btn" title="选择分析调性（自动识别罗马数字、升降记谱与倾向音解决）">
+            ${SATB_KEYS.map((k) => `<option value="${k.id}" ${k.id === keyId ? "selected" : ""}>调性：${k.label}</option>`).join("")}
+          </select>
           ${SATB_PRESETS.map((p, i) => `<button class="preset-pill" data-satb-preset="${i}">${p.name}</button>`).join("")}
           <button class="lab-btn primary" id="satb-play-all">▶ 试听整段四部和声</button>
         </div>
 
+        ${
+          recordingChordIdx >= 0
+            ? `<div class="piano-drill-bar">
+                <span>🎹 正在为 <strong>和弦 ${recordingChordIdx + 1}</strong> 录入四部音高：请在蓝牙 MIDI 电钢齐奏 4 音（或在下方钢琴依次点 4 个音），已收 <strong>${captureBuf.length}/4</strong> 音</span>
+                <button class="piano-ctrl-btn" id="satb-cancel-rec">取消录入</button>
+              </div>`
+            : ""
+        }
+
         <div class="satb-staff-box">
-          ${renderSATBGrandStaffSVG(chords, issues)}
+          ${renderSATBGrandStaffSVG(chords, issues, keyObj)}
         </div>
 
         <div class="satb-editor-grid">
           ${chords
-            .map(
-              (ch, ci) => `
-            <div class="satb-col">
-              <div class="satb-col-head">
-                <strong>和弦 ${ci + 1}</strong>
-                <button class="piano-ctrl-btn" data-satb-play-one="${ci}" title="单听此和弦">▶</button>
-              </div>
-              ${ch
-                .map(
-                  (m, vi) => `
-                <div class="satb-voice-row">
-                  <span class="satb-v-lbl">${VOICE_NAMES[vi]}</span>
-                  <button class="satb-step-btn" data-sc="${ci}" data-sv="${vi}" data-sd="-1">−</button>
-                  <span class="satb-pitch-val">${midiNameSimple(m)}</span>
-                  <button class="satb-step-btn" data-sc="${ci}" data-sv="${vi}" data-sd="1">+</button>
+            .map((ch, ci) => {
+              const rn = analyzeRomanNumeral(ch, keyObj);
+              const isRec = recordingChordIdx === ci;
+              return `
+              <div class="satb-col ${isRec ? "recording" : ""}">
+                <div class="satb-col-head">
+                  <strong>和弦 ${ci + 1} <span class="satb-rn-chip">${rn}</span></strong>
+                  <div style="display:flex;gap:4px;">
+                    <button class="piano-ctrl-btn ${isRec ? "active" : ""}" data-satb-rec="${ci}" title="用蓝牙 MIDI / 屏幕钢琴录入本和弦四音">🎹</button>
+                    <button class="piano-ctrl-btn" data-satb-play-one="${ci}" title="单听此和弦">▶</button>
+                  </div>
                 </div>
-              `
-                )
-                .join("")}
-            </div>
-          `
-            )
+                ${ch
+                  .map(
+                    (m, vi) => `
+                  <div class="satb-voice-row">
+                    <span class="satb-v-lbl">${VOICE_NAMES[vi]}</span>
+                    <button class="satb-step-btn" data-sc="${ci}" data-sv="${vi}" data-sd="-1">−</button>
+                    <span class="satb-pitch-val">${midiNameSimple(m, keyObj.flat)}</span>
+                    <button class="satb-step-btn" data-sc="${ci}" data-sv="${vi}" data-sd="1">+</button>
+                  </div>
+                `
+                  )
+                  .join("")}
+              </div>
+            `;
+            })
             .join("")}
         </div>
 
@@ -944,8 +1109,8 @@
           <div class="satb-report-head">
             ${
               errCount === 0 && warnCount === 0
-                ? "✓ 声部进行完全规范！未检出平行五八度、声部交叉、超距或音域违规。"
-                : `检出 <strong>${errCount}</strong> 处严重违规 · <strong>${warnCount}</strong> 处预警`
+                ? `✓ ${keyObj.label} 四部和声声部进行与倾向音解决全部规范！`
+                : `【${keyObj.label}】检出 <strong>${errCount}</strong> 处严重违规 · <strong>${warnCount}</strong> 处预警`
             }
           </div>
           ${
@@ -958,12 +1123,39 @@
         </div>
       `;
 
+      container.querySelector("#satb-key-select").onchange = (e) => {
+        keyId = e.target.value;
+        render();
+      };
       container.querySelectorAll("[data-satb-preset]").forEach((b) => {
         b.onclick = () => {
-          chords = SATB_PRESETS[parseInt(b.dataset.satbPreset, 10)].chords.map((r) => r.slice());
+          const p = SATB_PRESETS[parseInt(b.dataset.satbPreset, 10)];
+          chords = p.chords.map((r) => r.slice());
+          keyId = p.keyId;
+          recordingChordIdx = -1;
+          captureBuf = [];
           render();
         };
       });
+      container.querySelectorAll("[data-satb-rec]").forEach((b) => {
+        b.onclick = () => {
+          const ci = parseInt(b.dataset.satbRec, 10);
+          recordingChordIdx = recordingChordIdx === ci ? -1 : ci;
+          captureBuf = [];
+          if (recordingChordIdx >= 0 && window.LaitzApp && window.LaitzApp.openPiano) {
+            window.LaitzApp.openPiano();
+          }
+          render();
+        };
+      });
+      const cancelRec = container.querySelector("#satb-cancel-rec");
+      if (cancelRec) {
+        cancelRec.onclick = () => {
+          recordingChordIdx = -1;
+          captureBuf = [];
+          render();
+        };
+      }
       container.querySelectorAll(".satb-step-btn").forEach((b) => {
         b.onclick = () => {
           const ci = parseInt(b.dataset.sc, 10);
@@ -1374,10 +1566,13 @@
     mountEarTrainer,
     mountMidiChallenge,
     handleLiveMidiInput(midi, isFromMidi, heldSet) {
+      if (activeSatbMidiHandler) activeSatbMidiHandler(midi, isFromMidi, heldSet);
       if (activeMidiChallengeHandler) activeMidiChallengeHandler(midi, isFromMidi, heldSet);
     },
     renderFlashcards,
     checkSATB,
+    analyzeRomanNumeral,
+    SATB_KEYS,
     computeNormalOrder,
     computePrimeForm,
     computeICV,

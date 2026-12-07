@@ -3,7 +3,7 @@
  * - Core shell (HTML/CSS/JS): Network-first with offline fallback (instant updates on deploy)
  * - Heavy static assets (1,006 score PNGs & 37 lazy chapter JS chunks): Cache-first for offline speed
  */
-const CACHE_NAME = "complete-musician-5e-zh-v3";
+const CACHE_NAME = "complete-musician-5e-zh-v4";
 const CORE_SHELL = [
   "./",
   "./index.html",
@@ -43,7 +43,10 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  const isHeavyStatic = url.pathname.includes("/media/") || url.pathname.includes("/data/chapters/");
+  const isHeavyStatic =
+    url.pathname.includes("/media/") ||
+    url.pathname.includes("/data/chapters/") ||
+    url.pathname.includes("/data/search-index.js");
 
   if (isHeavyStatic) {
     // Cache-first for score PNGs & chapter bundles
