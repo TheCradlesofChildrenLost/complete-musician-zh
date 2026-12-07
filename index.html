@@ -161,6 +161,9 @@
             <div class="labs-jump-strip" id="labs-jump-strip"></div>
           </div>
 
+          <!-- Interactive Pitch-Class Set & 12x12 Twelve-Tone Matrix Workbench -->
+          <div id="labs-posttonal-workbench" class="lab-mount"></div>
+
           <div id="labs-hub-list">
             <div id="labs-hub-1a" class="lab-mount" data-part="1" data-label="1A 音高/音阶与调性"></div>
             <div id="labs-hub-1b" class="lab-mount" data-part="1" data-label="1B 节拍与节奏"></div>
@@ -212,6 +215,10 @@
           <div class="glossary-toolbar">
             <div class="glossary-search-row">
               <input type="search" id="glossary-filter-input" placeholder="输入中文译名、英文原词或释义关键词（如：延留音、hemiola、属前）..." />
+              <div class="seg-control glossary-mode-seg" id="glossary-mode-seg">
+                <button class="seg-btn active" data-gmode="grid">📖 列表浏览</button>
+                <button class="seg-btn" data-gmode="flash">🃏 闪卡自测</button>
+              </div>
               <button id="btn-glossary-clear" class="lab-btn ghost hidden">清空筛选</button>
             </div>
             <div id="glossary-cat-pills" class="cat-pills"></div>
@@ -219,6 +226,7 @@
           </div>
           <div id="glossary-count-line" class="glossary-count-line"></div>
           <div id="glossary-grid" class="glossary-grid"></div>
+          <div id="glossary-flashcards" class="hidden"></div>
         </div>
       </div>
     </main>
@@ -362,6 +370,14 @@
     </div>
   </div>
 
+  <!-- Floating Now-Playing Audio Mini-Bar -->
+  <div id="now-playing-bar" class="now-playing-bar hidden" role="status" aria-live="polite">
+    <span class="np-dot" aria-hidden="true">♪</span>
+    <span id="np-label" class="np-label">正在播放谱例示范</span>
+    <button id="np-rate" class="np-btn" title="切换示范音频倍速">1.0×</button>
+    <button id="np-stop" class="np-btn stop" title="停止播放">⏹ 停止</button>
+  </div>
+
   <!-- Toast Feedback Notification -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
@@ -371,6 +387,7 @@
   <script src="js/audio-engine.js"></script>
   <script src="js/midi-engine.js"></script>
   <script src="js/interactives.js"></script>
+  <script src="js/study-workbench.js"></script>
   <script src="js/app.js"></script>
 </body>
 </html>

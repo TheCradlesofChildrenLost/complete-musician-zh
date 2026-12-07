@@ -35,6 +35,7 @@
     readChapters: [],
     bookmarks: [],
     notes: {},
+    quizScores: {},
     scrollPos: {},
     openParts: [],
     theme: "light", // light | sepia | dark
@@ -52,6 +53,7 @@
       JSON.parse(localStorage.getItem(STORAGE_KEY) || "null") ||
       JSON.parse(localStorage.getItem(LEGACY_KEY) || "null");
     if (saved) state = Object.assign(state, saved);
+    if (!state.quizScores) state.quizScores = {};
   } catch (_) {}
 
   function saveState() {
@@ -66,7 +68,9 @@
   let sidebarFilterQuery = "";
   let glossaryActiveCat = "全部";
   let glossaryActiveLetter = "全部";
+  let glossaryMode = "grid"; // grid | flash
   let labsActivePart = "all";
+  let postTonalHubMounted = false;
   const mountedLabIds = new Set();
   let currentPopoverEntry = null;
 
@@ -341,6 +345,7 @@
           const isRead = state.readChapters.includes(ch.id);
           const isStar = (state.bookmarks || []).includes(ch.id);
           const hasNote = !!(state.notes && state.notes[ch.id] && state.notes[ch.id].trim());
+          const qScore = ch.quiz && state.quizScores && state.quizScores[ch.quiz];
           const secs = ch.sections
             .filter((s, idx) => idx > 0 || ch.id === "front")
             .map(
@@ -355,6 +360,7 @@
                 <span class="nav-ch-code">${escapeHtml(ch.code)}</span>
                 <span class="nav-ch-title">${escapeHtml(ch.title)}</span>
                 <span class="nav-ch-badges">
+                  ${qScore ? `<span class="nav-ch-quiz-badge ${qScore.best === qScore.total ? "perfect" : ""}" title="自测最佳成绩：${qScore.best}/${qScore.total}">${qScore.best}/${qScore.total}</span>` : ""}
                   ${isStar ? '<span class="nav-ch-star" title="已收藏书签">★</span>' : ""}
                   ${hasNote ? '<span class="nav-ch-note-dot" title="有学习笔记">📝</span>' : ""}
                   ${isRead ? '<span class="nav-ch-check" title="已学完">✓</span>' : ""}
@@ -553,6 +559,10 @@
   }
 
   function renderLabsHub() {
+    if (!postTonalHubMounted && window.LaitzWorkbench) {
+      postTonalHubMounted = true;
+      window.LaitzWorkbench.mountPostTonalTools(document.getElementById("labs-posttonal-workbench"), "set");
+    }
     const pillsWrap = document.getElementById("labs-part-pills");
     const jumpWrap = document.getElementById("labs-jump-strip");
     const mounts = Array.from(document.querySelectorAll("#labs-hub-list .lab-mount"));
@@ -609,9 +619,18 @@
     activeSectionId = ch.sections[0] ? ch.sections[0].id : null;
     saveState();
 
+    // Sync clean URL hash for shareable chapter links (works seamlessly on GitHub Pages)
+    const targetHash = anchorId ? `#${ch.id}/${anchorId}` : `#${ch.id}`;
+    if (window.location.hash !== targetHash && window.history && window.history.replaceState) {
+      try {
+        window.history.replaceState(null, "", targetHash);
+      } catch (_) {}
+    }
+
     const isRead = state.readChapters.includes(ch.id);
     const isStar = (state.bookmarks || []).includes(ch.id);
     const hasNote = !!(state.notes && state.notes[ch.id] && state.notes[ch.id].trim());
+    const qScore = ch.quiz && state.quizScores && state.quizScores[ch.quiz];
     const prevCh = chIdx > 0 ? BOOK.chapters[chIdx - 1] : null;
     const nextCh = chIdx < BOOK.chapters.length - 1 ? BOOK.chapters[chIdx + 1] : null;
 
@@ -635,6 +654,7 @@
             <span class="hero-meta-chip">约 ${estMin} 分钟</span>
             ${scoreCount ? `<span class="hero-meta-chip">${scoreCount} 幅谱例</span>` : ""}
             ${demoCount ? `<span class="hero-meta-chip">${demoCount} 段试听</span>` : ""}
+            ${qScore ? `<span class="hero-meta-chip quiz-chip" id="hero-quiz-chip">🏆 自测 ${qScore.best}/${qScore.total}</span>` : `<span class="hero-meta-chip quiz-chip hidden" id="hero-quiz-chip"></span>`}
           </div>
           <h1 class="hero-title">${escapeHtml(ch.title)}</h1>
           <div class="hero-en">${escapeHtml(ch.en_title)}</div>
@@ -654,6 +674,7 @@
       ${sectionsHtml}
 
       ${ch.lab ? `<div class="lab-mount" id="mount-${ch.lab}"></div>` : ""}
+      ${ch.id === "ch31" || ch.id === "ch32" ? `<div class="lab-mount" id="mount-posttonal-inline"></div>` : ""}
       ${ch.quiz ? `<div class="lab-mount" id="mount-${ch.quiz}"></div>` : ""}
 
       <div class="chapter-pager">
@@ -672,9 +693,15 @@
       }
     });
 
-    // Mount chapter lab & quiz
+    // Mount chapter lab, optional post-tonal workbench & quiz
     if (ch.lab) {
       window.LaitzLabs.mountLab(ch.lab, document.getElementById(`mount-${ch.lab}`));
+    }
+    if ((ch.id === "ch31" || ch.id === "ch32") && window.LaitzWorkbench) {
+      window.LaitzWorkbench.mountPostTonalTools(
+        document.getElementById("mount-posttonal-inline"),
+        ch.id === "ch32" ? "matrix" : "set"
+      );
     }
     if (ch.quiz) {
       window.LaitzLabs.mountQuiz(document.getElementById(`mount-${ch.quiz}`), ch.quiz);
@@ -733,8 +760,22 @@
         demoId,
       });
 
+      img.dataset.lbIdx = String(idx);
       img.title = "点击放大高清谱例（支持左右翻页、缩放与直接试听）";
       img.onclick = () => openLightboxAt(idx);
+    });
+
+    // Wire all 328 restored "放大高清谱例" buttons to their nearest score figure in Lightbox
+    article.querySelectorAll(".btn-zoom-score").forEach((btn) => {
+      btn.onclick = () => {
+        const fig = btn.closest("figure") || btn.closest(".boxed-text.examples") || btn.closest(".reader-section");
+        const img = fig ? fig.querySelector("img.scaled[data-lb-idx]") : null;
+        if (img) {
+          openLightboxAt(parseInt(img.dataset.lbIdx, 10));
+        } else if (lightboxItems.length > 0) {
+          openLightboxAt(0);
+        }
+      };
     });
 
     renderSidebar();
@@ -1055,22 +1096,36 @@
     });
 
     document.getElementById("glossary-count-line").textContent = `当前显示 ${filtered.length} / ${allItems.length} 条标准术语`;
-    document.getElementById("glossary-grid").innerHTML = filtered.length
-      ? filtered
-          .map(
-            (it) => `
-            <div class="gloss-card">
-              <div class="gloss-card-head">
-                <span class="gloss-zh">${highlightMatch(it.term_zh, q)}</span>
-                <span class="gloss-cat-tag">${escapeHtml(it.category)}</span>
+    const gridEl = document.getElementById("glossary-grid");
+    const flashEl = document.getElementById("glossary-flashcards");
+    document.querySelectorAll("#glossary-mode-seg .seg-btn").forEach((b) =>
+      b.classList.toggle("active", b.dataset.gmode === glossaryMode)
+    );
+
+    if (glossaryMode === "flash" && window.LaitzWorkbench) {
+      gridEl.classList.add("hidden");
+      flashEl.classList.remove("hidden");
+      window.LaitzWorkbench.renderFlashcards(flashEl, filtered);
+    } else {
+      flashEl.classList.add("hidden");
+      gridEl.classList.remove("hidden");
+      gridEl.innerHTML = filtered.length
+        ? filtered
+            .map(
+              (it) => `
+              <div class="gloss-card">
+                <div class="gloss-card-head">
+                  <span class="gloss-zh">${highlightMatch(it.term_zh, q)}</span>
+                  <span class="gloss-cat-tag">${escapeHtml(it.category)}</span>
+                </div>
+                <div class="gloss-en">${highlightMatch(it.term_en, q)}</div>
+                <div class="gloss-def">${it.def_html_zh}</div>
               </div>
-              <div class="gloss-en">${highlightMatch(it.term_en, q)}</div>
-              <div class="gloss-def">${it.def_html_zh}</div>
-            </div>
-          `
-          )
-          .join("")
-      : `<div class="study-empty" style="grid-column:1/-1;">未找到匹配的术语，请尝试更换关键词或清空筛选条件。</div>`;
+            `
+            )
+            .join("")
+        : `<div class="study-empty" style="grid-column:1/-1;">未找到匹配的术语，请尝试更换关键词或清空筛选条件。</div>`;
+    }
   }
 
   // ================= UPGRADED GLOBAL SEARCH =================
@@ -1292,6 +1347,30 @@
     document.body.classList.toggle("piano-open", open);
   }
 
+  function showNowPlaying(label) {
+    const bar = document.getElementById("now-playing-bar");
+    const lbl = document.getElementById("np-label");
+    const rateBtn = document.getElementById("np-rate");
+    if (!bar) return;
+    if (lbl) lbl.textContent = label || "正在播放谱例示范";
+    if (rateBtn) rateBtn.textContent = `${state.audioRate}×`;
+    bar.classList.remove("hidden");
+  }
+
+  function hideNowPlaying() {
+    const bar = document.getElementById("now-playing-bar");
+    if (bar) bar.classList.add("hidden");
+  }
+
+  function stopAllDemos() {
+    if (window.MusicAudio) window.MusicAudio.stopAll();
+    document.querySelectorAll(".btn-audio-demo.playing, #lightbox-play.playing").forEach((b) => {
+      b.classList.remove("playing");
+      if (b.dataset.origLabel) b.textContent = b.dataset.origLabel;
+    });
+    hideNowPlaying();
+  }
+
   window.LaitzApp = {
     get piano() {
       return ensurePiano();
@@ -1306,27 +1385,39 @@
     scrollToQuiz(quizId) {
       scrollToId(quizId.startsWith("mount-") ? quizId : `mount-${quizId}`);
     },
+    recordQuizScore(quizId, right, total) {
+      if (!state.quizScores) state.quizScores = {};
+      const prev = state.quizScores[quizId];
+      const best = prev ? Math.max(prev.best, right) : right;
+      state.quizScores[quizId] = { best, last: right, total };
+      saveState();
+      const chip = document.getElementById("hero-quiz-chip");
+      if (chip) {
+        chip.textContent = `🏆 自测 ${best}/${total}`;
+        chip.classList.remove("hidden");
+      }
+      renderSidebar();
+      showToast(right === total ? `🏆 满分通过本章自测（${right}/${total}）！` : `自测完成：${right}/${total}（历史最佳 ${best}/${total}）`);
+    },
     playDemo(demoId, btnEl) {
       if (btnEl && btnEl.classList.contains("playing")) {
-        window.MusicAudio.stopAll();
-        btnEl.classList.remove("playing");
-        btnEl.textContent = btnEl.dataset.origLabel || "▶ 试听";
+        stopAllDemos();
         return;
       }
-      document.querySelectorAll(".btn-audio-demo.playing, #lightbox-play.playing").forEach((b) => {
-        b.classList.remove("playing");
-        if (b.dataset.origLabel) b.textContent = b.dataset.origLabel;
-      });
+      stopAllDemos();
+      const demo = BOOK.demos && BOOK.demos[demoId];
       if (btnEl) {
         if (!btnEl.dataset.origLabel) btnEl.dataset.origLabel = btnEl.textContent;
         btnEl.classList.add("playing");
         btnEl.textContent = "⏹ 正在播放…";
       }
+      showNowPlaying(demo ? `${demoId} · ${demo.label}` : `谱例 ${demoId}`);
       window.MusicAudio.playDemoById(demoId, () => {
         if (btnEl) {
           btnEl.classList.remove("playing");
           btnEl.textContent = btnEl.dataset.origLabel;
         }
+        hideNowPlaying();
       });
     },
   };
@@ -1651,14 +1742,49 @@
       }
     };
 
-    // Glossary filter & clear
+    // Glossary filter, mode toggle & clear
     document.getElementById("glossary-filter-input").addEventListener("input", renderGlossaryView);
+    document.querySelectorAll("#glossary-mode-seg .seg-btn").forEach((b) => {
+      b.onclick = () => {
+        glossaryMode = b.dataset.gmode;
+        renderGlossaryView();
+      };
+    });
     document.getElementById("btn-glossary-clear").onclick = () => {
       document.getElementById("glossary-filter-input").value = "";
       glossaryActiveCat = "全部";
       glossaryActiveLetter = "全部";
       renderGlossaryView();
     };
+
+    // Floating Now-Playing Audio Mini-Bar controls
+    document.getElementById("np-stop").onclick = stopAllDemos;
+    document.getElementById("np-rate").onclick = () => {
+      const rates = [0.75, 1, 1.25];
+      const next = rates[(rates.indexOf(Number(state.audioRate)) + 1) % rates.length];
+      state.audioRate = next;
+      saveState();
+      applyPreferences();
+      document.getElementById("np-rate").textContent = `${next}×`;
+      showToast(`下次播放倍速：${next}×`);
+    };
+
+    // URL Hash deep-link helper (#ch27 or #ch14/sec-id)
+    function openFromHash() {
+      const rawHash = (window.location.hash || "").replace(/^#/, "");
+      if (!rawHash) return false;
+      const [hCh, hSec] = rawHash.split("/");
+      if (BOOK.chapters.some((c) => c.id === hCh)) {
+        state.view = "reader";
+        switchView("reader", true);
+        openChapter(hCh, hSec || null);
+        return true;
+      }
+      return false;
+    }
+    window.addEventListener("hashchange", () => {
+      openFromHash();
+    });
 
     // Scroll listener (rAF throttled)
     let scrollTicking = false;
@@ -1676,8 +1802,10 @@
       { passive: true }
     );
 
-    openChapter(state.chapterId);
-    if (state.view !== "reader") switchView(state.view);
+    if (!openFromHash()) {
+      openChapter(state.chapterId);
+      if (state.view !== "reader") switchView(state.view);
+    }
   }
 
   document.addEventListener("DOMContentLoaded", init);

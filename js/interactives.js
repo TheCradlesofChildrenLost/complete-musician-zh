@@ -3310,6 +3310,11 @@
       container.querySelectorAll(".quiz-opt").forEach((b) => {
         b.onclick = () => {
           answers[parseInt(b.dataset.qi, 10)] = parseInt(b.dataset.oi, 10);
+          const doneNow = answers.filter((a) => a !== null).length;
+          if (doneNow === qData.questions.length && window.LaitzApp && window.LaitzApp.recordQuizScore) {
+            const rightNow = answers.filter((a, i) => a === qData.questions[i].ans).length;
+            window.LaitzApp.recordQuizScore(quizId, rightNow, qData.questions.length);
+          }
           render();
         };
       });
